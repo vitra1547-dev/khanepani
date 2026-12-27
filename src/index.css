@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: "Noto Sans Devanagari", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Noto Sans Devanagari", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "Noto Sans Devanagari", "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-muted: var(--surface-muted);
+  --color-sidebar: var(--sidebar);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-secondary: var(--secondary);
+  --color-positive: var(--positive);
+  --color-caution: var(--caution);
+  --color-danger: var(--danger);
+}
+
+:root {
+  --canvas: #f7fafb;
+  --surface: #f4f7f9;
+  --surface-elevated: #ffffff;
+  --surface-sunken: #edf2f6;
+  --surface-muted: #f0f4f7;
+  --sidebar: #f3f7fa;
+  --ink: #0f2133;
+  --ink-muted: #526475;
+  --line: #dce5ec;
+  --primary: #0f4c75;
+  --primary-ink: #ffffff;
+  --accent: #1b7f8e;
+  --accent-ink: #ffffff;
+  --secondary: #e6eff5;
+  --positive: #15803d;
+  --caution: #b45309;
+  --danger: #b91c1c;
+}
+
+.dark {
+  --canvas: #0b131b;
+  --surface: #0d1620;
+  --surface-elevated: #14202c;
+  --surface-sunken: #192634;
+  --surface-muted: #192532;
+  --sidebar: #0f1821;
+  --ink: #e4ecf3;
+  --ink-muted: #98a9b8;
+  --line: #233342;
+  --primary: #3b82c4;
+  --primary-ink: #f8fafc;
+  --accent: #2dd4bf;
+  --accent-ink: #042f2e;
+  --secondary: #1e2d3b;
+  --positive: #22c55e;
+  --caution: #f59e0b;
+  --danger: #ef4444;
+}
+
+@layer base {
+  html, body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  aside, header, footer, .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}

@@ -1,0 +1,572 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Global Hardened Helpers
+    // ===============================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() in [
+        'dhamala.manoj99@gmail.com',
+        'khanepani.chuthaisalbari@gmail.com'
+      ];
+    }
+
+    function hasActiveAdminDoc() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        hasActiveAdminDoc() &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isStaff() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        hasActiveAdminDoc() &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['admin', 'operator']
+      );
+    }
+
+    function isViewer() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        hasActiveAdminDoc() &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role in ['admin', 'operator', 'auditor']
+      );
+    }
+
+    function isValidWard(ward) {
+      return ward is string && ward in ['10', '11'];
+    }
+
+    function isValidBillingMonth(bm) {
+      return bm is string && bm.size() == 7 && bm.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() >= 8 && d.size() <= 40;
+    }
+
+    function isDateStringOrTime(v) {
+      return v is timestamp || isValidDateString(v);
+    }
+
+    function isNonNegativeNumber(n) {
+      return (n is int || n is float) && n >= 0;
+    }
+
+    function isPositiveNumber(n) {
+      return (n is int || n is float) && n > 0;
+    }
+
+    function approxEqual(a, b) {
+      return (a - b) < 0.01 && (b - a) < 0.01;
+    }
+
+    function isNonEmptyString(s, maxLen) {
+      return s is string && s.size() >= 1 && s.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Entity Validation Blueprints
+    // ===============================================================
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyString(data.email, 200) &&
+        isOptionalString(data, 'displayName', 150) &&
+        data.role is string && data.role in ['admin', 'operator', 'auditor'] &&
+        data.active is bool &&
+        isDateStringOrTime(data.createdAt);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['organizationName', 'address', 'fiscalYear', 'lockedMonths', 'updatedAt', 'updatedByUid']) &&
+        data.keys().hasOnly(['organizationName', 'address', 'fiscalYear', 'lockedMonths', 'updatedAt', 'updatedByUid']) &&
+        isNonEmptyString(data.organizationName, 200) &&
+        isNonEmptyString(data.address, 200) &&
+        isNonEmptyString(data.fiscalYear, 32) &&
+        data.lockedMonths is list && data.lockedMonths.size() <= 60 &&
+        (data.lockedMonths.size() == 0 || data.lockedMonths[0] is string) &&
+        isDateStringOrTime(data.updatedAt) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByUid == request.auth.uid;
+    }
+
+    function isValidConsumer(data) {
+      return data.keys().hasAll(['id', 'consumerCode', 'name', 'meterNumber', 'ward', 'address', 'phone', 'connectionDate', 'active', 'isSeed', 'isVoided', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'consumerCode', 'name', 'meterNumber', 'ward', 'address', 'phone', 'email', 'connectionDate', 'initialReading', 'active', 'isSeed', 'isVoided', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.consumerCode, 40) &&
+        isNonEmptyString(data.name, 160) &&
+        isNonEmptyString(data.meterNumber, 64) &&
+        isValidWard(data.ward) &&
+        isNonEmptyString(data.address, 200) &&
+        isNonEmptyString(data.phone, 40) &&
+        isOptionalString(data, 'email', 240) &&
+        isValidDateString(data.connectionDate) &&
+        (!('initialReading' in data) || isNonNegativeNumber(data.initialReading)) &&
+        data.active is bool &&
+        data.isSeed is bool &&
+        data.isVoided is bool &&
+        isValidId(data.createdByUid) &&
+        isDateStringOrTime(data.createdAt) &&
+        (!('updatedAt' in data) || isDateStringOrTime(data.updatedAt));
+    }
+
+    function isValidMeterReading(data) {
+      return data.keys().hasAll(['readingId', 'consumerId', 'consumerName', 'meterNumber', 'ward', 'billingMonth', 'readingDate', 'previousReading', 'currentReading', 'consumedUnits', 'linkedBillNo', 'isSeed', 'isVoided', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['readingId', 'consumerId', 'consumerName', 'meterNumber', 'ward', 'billingMonth', 'readingDate', 'previousReading', 'currentReading', 'consumedUnits', 'linkedBillNo', 'meterCondition', 'remarks', 'isSeed', 'isVoided', 'createdByUid', 'createdAt']) &&
+        isValidId(data.readingId) &&
+        isValidId(data.consumerId) &&
+        isNonEmptyString(data.consumerName, 160) &&
+        isNonEmptyString(data.meterNumber, 64) &&
+        isValidWard(data.ward) &&
+        isValidBillingMonth(data.billingMonth) &&
+        isValidDateString(data.readingDate) &&
+        isNonNegativeNumber(data.previousReading) &&
+        isNonNegativeNumber(data.currentReading) &&
+        data.currentReading >= data.previousReading &&
+        isNonNegativeNumber(data.consumedUnits) &&
+        approxEqual(data.consumedUnits, data.currentReading - data.previousReading) &&
+        isValidId(data.linkedBillNo) &&
+        (!('meterCondition' in data) || (data.meterCondition is string && data.meterCondition in ['सामान्य', 'घर बन्द/ताला लागेको', 'कुकुर छोडिएको', 'मिटर बिग्रिएको'])) &&
+        isOptionalString(data, 'remarks', 200) &&
+        data.isSeed is bool &&
+        data.isVoided is bool &&
+        isValidId(data.createdByUid) &&
+        isDateStringOrTime(data.createdAt);
+    }
+
+    function isValidBill(data) {
+      return data.keys().hasAll([
+          'billId', 'billNo', 'linkedReadingId', 'readingId', 'consumerId', 'consumerName',
+          'meterNumber', 'ward', 'address', 'billingMonth', 'billingYear', 'billingMonthNum',
+          'issueDate', 'dueDate', 'previousReading', 'currentReading', 'consumedUnits',
+          'minCharge', 'extraUnits', 'extraCharge', 'arrears', 'arrearsUnits', 'discount',
+          'estimatedAmount', 'totalPayable', 'paidAmount', 'status', 'printCount',
+          'isLocked', 'isSeed', 'isVoided', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'billId', 'billNo', 'linkedReadingId', 'readingId', 'consumerId', 'consumerName',
+          'meterNumber', 'ward', 'address', 'billingMonth', 'billingYear', 'billingMonthNum',
+          'issueDate', 'dueDate', 'previousReading', 'currentReading', 'consumedUnits',
+          'minCharge', 'extraUnits', 'extraCharge', 'arrears', 'arrearsUnits', 'discount',
+          'estimatedAmount', 'totalPayable', 'settledAmount', 'paidAmount', 'status',
+          'settledByBillId', 'settledAt',
+          'paymentDate', 'paidAt', 'paymentMethod', 'receiptNo', 'printCount',
+          'billEmailStatus', 'billEmailSentAt', 'billEmailSentTo', 'billEmailMessageId', 'billEmailError',
+          'receiptEmailStatus', 'receiptEmailSentAt', 'receiptEmailSentTo', 'receiptEmailMessageId', 'receiptEmailError',
+          'isLocked', 'isSeed', 'isVoided', 'createdByUid', 'createdAt'
+        ]) &&
+        isValidId(data.billId) &&
+        isNonEmptyString(data.billNo, 64) &&
+        isValidId(data.linkedReadingId) &&
+        data.readingId == data.linkedReadingId &&
+        isValidId(data.consumerId) &&
+        isNonEmptyString(data.consumerName, 160) &&
+        isNonEmptyString(data.meterNumber, 64) &&
+        isValidWard(data.ward) &&
+        isNonEmptyString(data.address, 200) &&
+        isValidBillingMonth(data.billingMonth) &&
+        data.billingYear is string && data.billingYear.size() == 4 && data.billingYear.matches('^[0-9]{4}$') &&
+        data.billingMonthNum is string && data.billingMonthNum.size() == 2 && data.billingMonthNum.matches('^[0-9]{2}$') &&
+        data.billingMonth == (data.billingYear + '-' + data.billingMonthNum) &&
+        isValidDateString(data.issueDate) &&
+        isValidDateString(data.dueDate) &&
+        isNonNegativeNumber(data.previousReading) &&
+        isNonNegativeNumber(data.currentReading) &&
+        data.currentReading >= data.previousReading &&
+        isNonNegativeNumber(data.consumedUnits) &&
+        data.minCharge == 150 &&
+        isNonNegativeNumber(data.extraUnits) &&
+        isNonNegativeNumber(data.extraCharge) &&
+        isNonNegativeNumber(data.arrears) &&
+        isNonNegativeNumber(data.arrearsUnits) &&
+        isNonNegativeNumber(data.discount) &&
+        isNonNegativeNumber(data.estimatedAmount) &&
+        approxEqual(data.estimatedAmount, data.minCharge + data.extraCharge) &&
+        isNonNegativeNumber(data.totalPayable) &&
+        (!('settledAmount' in data) || isNonNegativeNumber(data.settledAmount)) &&
+        isNonNegativeNumber(data.paidAmount) &&
+        data.status is string && data.status in ['बाँकी', 'बुझाइएको', 'रद्द'] &&
+        (!('settledByBillId' in data) || isValidId(data.settledByBillId)) &&
+        isOptionalString(data, 'settledAt', 40) &&
+        isOptionalString(data, 'paymentDate', 20) &&
+        isOptionalString(data, 'paidAt', 40) &&
+        isOptionalString(data, 'paymentMethod', 40) &&
+        isOptionalString(data, 'receiptNo', 64) &&
+        isNonNegativeNumber(data.printCount) &&
+        (!('billEmailStatus' in data) || (data.billEmailStatus is string && data.billEmailStatus in ['SENT', 'FAILED', 'NO_EMAIL'])) &&
+        isOptionalString(data, 'billEmailSentAt', 40) &&
+        isOptionalString(data, 'billEmailSentTo', 240) &&
+        isOptionalString(data, 'billEmailMessageId', 128) &&
+        isOptionalString(data, 'billEmailError', 300) &&
+        (!('receiptEmailStatus' in data) || (data.receiptEmailStatus is string && data.receiptEmailStatus in ['SENT', 'FAILED', 'NO_EMAIL'])) &&
+        isOptionalString(data, 'receiptEmailSentAt', 40) &&
+        isOptionalString(data, 'receiptEmailSentTo', 240) &&
+        isOptionalString(data, 'receiptEmailMessageId', 128) &&
+        isOptionalString(data, 'receiptEmailError', 300) &&
+        data.isLocked == true &&
+        data.isSeed is bool &&
+        data.isVoided is bool &&
+        isValidId(data.createdByUid) &&
+        isDateStringOrTime(data.createdAt);
+    }
+
+    function isValidAdjustment(data) {
+      return data.keys().hasAll([
+          'id', 'billId', 'consumerId', 'consumerName', 'ward', 'billingMonth',
+          'type', 'amount', 'reason', 'status', 'requestedByUid', 'requestedByEmail', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'billId', 'consumerId', 'consumerName', 'ward', 'billingMonth',
+          'type', 'amount', 'reason', 'status', 'requestedByUid', 'requestedByEmail',
+          'approvedByUid', 'approvedByEmail', 'decisionNote', 'createdAt', 'decidedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.billId) &&
+        isValidId(data.consumerId) &&
+        isNonEmptyString(data.consumerName, 160) &&
+        isValidWard(data.ward) &&
+        isValidBillingMonth(data.billingMonth) &&
+        data.type is string && data.type in ['CREDIT_NOTE', 'DEBIT_ADJUSTMENT', 'REVERSAL'] &&
+        isPositiveNumber(data.amount) &&
+        isNonEmptyString(data.reason, 400) &&
+        data.status is string && data.status in ['PENDING_ADMIN', 'APPROVED', 'REJECTED'] &&
+        isValidId(data.requestedByUid) &&
+        isNonEmptyString(data.requestedByEmail, 200) &&
+        isOptionalString(data, 'approvedByUid', 128) &&
+        isOptionalString(data, 'approvedByEmail', 200) &&
+        isOptionalString(data, 'decisionNote', 400) &&
+        isDateStringOrTime(data.createdAt) &&
+        (!('decidedAt' in data) || isDateStringOrTime(data.decidedAt));
+    }
+
+    function isValidJournalEntry(data) {
+      return data.keys().hasAll([
+          'id', 'entryDate', 'billingMonth', 'sourceType', 'sourceId', 'description',
+          'lines', 'totalDebit', 'totalCredit', 'isSeed', 'isVoided', 'createdByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'entryDate', 'billingMonth', 'sourceType', 'sourceId', 'description',
+          'lines', 'totalDebit', 'totalCredit', 'isSeed', 'isVoided', 'createdByUid', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidDateString(data.entryDate) &&
+        isValidBillingMonth(data.billingMonth) &&
+        data.sourceType is string && data.sourceType in ['BILL_GENERATION', 'PAYMENT', 'ADJUSTMENT', 'EXPENSE', 'BANK_DEPOSIT', 'REVERSAL'] &&
+        isNonEmptyString(data.sourceId, 128) &&
+        isNonEmptyString(data.description, 400) &&
+        data.lines is list && data.lines.size() >= 2 && data.lines.size() <= 12 &&
+        data.lines[0] is map &&
+        isPositiveNumber(data.totalDebit) &&
+        isPositiveNumber(data.totalCredit) &&
+        approxEqual(data.totalDebit, data.totalCredit) &&
+        data.isSeed is bool &&
+        data.isVoided is bool &&
+        isValidId(data.createdByUid) &&
+        isDateStringOrTime(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'action', 'entityType', 'entityId', 'summary', 'actorUid', 'actorEmail', 'createdAt']) &&
+        isValidId(data.id) &&
+        isNonEmptyString(data.action, 80) &&
+        isNonEmptyString(data.entityType, 64) &&
+        isNonEmptyString(data.entityId, 128) &&
+        isNonEmptyString(data.summary, 400) &&
+        isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
+        isNonEmptyString(data.actorEmail, 200) &&
+        isDateStringOrTime(data.createdAt);
+    }
+
+    // Strict 1-to-1 atomic check: linkedReadingId must point to MeterReading with matching consumerId, billingMonth, consumedUnits, ward, linkedBillNo
+    function linkedReadingMatchesBill(data) {
+      let reading = getAfter(/databases/$(database)/documents/meterReadings/$(data.linkedReadingId)).data;
+      return reading != null &&
+        reading.consumerId == data.consumerId &&
+        reading.billingMonth == data.billingMonth &&
+        reading.consumedUnits == data.consumedUnits &&
+        reading.ward == data.ward &&
+        reading.linkedBillNo == data.billId;
+    }
+
+    // Paid amount must match settledAmount (effective payable with approved adjustments) or totalPayable - discount
+    function validPaymentAmountMatch(newData, oldData) {
+      return (
+        ('settledAmount' in newData && isNonNegativeNumber(newData.settledAmount) && approxEqual(newData.paidAmount, newData.settledAmount)) ||
+        (!('settledAmount' in newData) && approxEqual(newData.paidAmount, oldData.totalPayable - oldData.discount))
+      );
+    }
+
+    // Atomic verification that the parent bill settling this prior bill via FIFO is valid and paid
+    function validFifoSettlingBill(settlingBillId, oldData, oldBillId) {
+      let parent = getAfter(/databases/$(database)/documents/bills/$(settlingBillId)).data;
+      return settlingBillId != oldBillId &&
+        parent != null &&
+        parent.consumerId == oldData.consumerId &&
+        parent.status == 'बुझाइएको' &&
+        parent.isVoided == false &&
+        parent.billingMonth > oldData.billingMonth;
+    }
+
+    // ===============================================================
+    // Collections Rules
+    // ===============================================================
+
+    // Startup connectivity check
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Admins / Staff RBAC Registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming()) && incoming().uid == uid;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName']);
+      allow delete: if false;
+    }
+
+    // Organization Settings & Period Locks
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(settingId) && isAdmin() && isValidSettings(incoming());
+      allow update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['organizationName', 'address', 'fiscalYear', 'lockedMonths', 'updatedAt', 'updatedByUid']);
+      allow delete: if false;
+    }
+
+    // Consumers (Ward 10 & 11 only; Void/Soft-Delete only)
+    match /consumers/{consumerId} {
+      allow get: if isValidId(consumerId) && isViewer();
+      allow list: if isViewer() && resource.data.ward in ['10', '11'];
+      allow create: if isValidId(consumerId) && isStaff() && isValidConsumer(incoming()) &&
+        incoming().id == consumerId &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(consumerId) && isStaff() && isValidConsumer(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().isSeed == existing().isSeed && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'meterNumber', 'ward', 'address', 'phone', 'email', 'connectionDate', 'initialReading', 'active', 'updatedAt']) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isVoided', 'active', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Meter Readings (Strict linkedBillNo Lock on Update)
+    match /meterReadings/{readingId} {
+      allow get: if isValidId(readingId) && isViewer();
+      allow list: if isViewer() && resource.data.ward in ['10', '11'];
+      allow create: if isValidId(readingId) && isStaff() && isValidMeterReading(incoming()) &&
+        incoming().readingId == readingId &&
+        incoming().createdByUid == request.auth.uid &&
+        existsAfter(/databases/$(database)/documents/consumers/$(incoming().consumerId));
+      allow update: if isValidId(readingId) && isAdmin() && isValidMeterReading(incoming()) &&
+        incoming().readingId == existing().readingId &&
+        incoming().consumerId == existing().consumerId &&
+        incoming().billingMonth == existing().billingMonth &&
+        incoming().currentReading == existing().currentReading &&
+        incoming().consumedUnits == existing().consumedUnits &&
+        incoming().linkedBillNo == existing().linkedBillNo &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isVoided']);
+      allow delete: if isValidId(readingId) && isAdmin();
+    }
+
+    // Bills (Deterministic ID, 1-to-1 Reading Check, Single Payment Lock, Mandatory paymentDate/paidAt)
+    match /bills/{billId} {
+      allow get: if isValidId(billId) && isViewer();
+      allow list: if isViewer() && resource.data.ward in ['10', '11'];
+      allow create: if isValidId(billId) && isStaff() && isValidBill(incoming()) &&
+        incoming().billId == billId &&
+        billId == (incoming().consumerId + '_' + incoming().billingYear + '_' + incoming().billingMonthNum) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().status == 'बाँकी' &&
+        incoming().paidAmount == 0 &&
+        !('settledByBillId' in incoming()) &&
+        incoming().isLocked == true &&
+        linkedReadingMatchesBill(incoming());
+      allow update: if isValidId(billId) && isStaff() &&
+        incoming().billId == existing().billId &&
+        incoming().consumerId == existing().consumerId &&
+        incoming().linkedReadingId == existing().linkedReadingId &&
+        incoming().readingId == existing().readingId &&
+        incoming().billingMonth == existing().billingMonth &&
+        incoming().consumedUnits == existing().consumedUnits &&
+        incoming().minCharge == existing().minCharge &&
+        incoming().extraCharge == existing().extraCharge &&
+        incoming().estimatedAmount == existing().estimatedAmount &&
+        incoming().totalPayable == existing().totalPayable &&
+        incoming().isLocked == true && (
+          // Action 1: Single Payment Lock (बाँकी -> बुझाइएको), blocked if already settled via FIFO
+          (
+            existing().status == 'बाँकी' &&
+            existing().isVoided == false &&
+            !('settledByBillId' in existing()) &&
+            incoming().status == 'बुझाइएको' &&
+            isNonNegativeNumber(incoming().paidAmount) &&
+            (!('settledAmount' in incoming()) || isNonNegativeNumber(incoming().settledAmount)) &&
+            incoming().paymentDate is string && incoming().paymentDate.size() >= 8 && incoming().paymentDate.size() <= 20 &&
+            incoming().paidAt is string && incoming().paidAt.size() >= 10 && incoming().paidAt.size() <= 40 &&
+            isOptionalString(incoming(), 'paymentMethod', 40) &&
+            isOptionalString(incoming(), 'receiptNo', 64) &&
+            validPaymentAmountMatch(incoming(), existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'settledAmount', 'paymentDate', 'paidAt', 'paymentMethod', 'receiptNo'])
+          ) ||
+          // Action 1b: Atomic FIFO Sub-Ledger Settlement by a newer paid bill of the same consumer
+          (
+            existing().status == 'बाँकी' &&
+            existing().isVoided == false &&
+            !('settledByBillId' in existing()) &&
+            incoming().status == 'बुझाइएको' &&
+            incoming().paidAmount == existing().paidAmount &&
+            isValidId(incoming().settledByBillId) &&
+            incoming().settledAt is string && incoming().settledAt.size() >= 10 && incoming().settledAt.size() <= 40 &&
+            incoming().paymentDate is string && incoming().paymentDate.size() >= 8 && incoming().paymentDate.size() <= 20 &&
+            incoming().paidAt is string && incoming().paidAt.size() >= 10 && incoming().paidAt.size() <= 40 &&
+            isOptionalString(incoming(), 'paymentMethod', 40) &&
+            isOptionalString(incoming(), 'receiptNo', 64) &&
+            validFifoSettlingBill(incoming().settledByBillId, existing(), billId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'settledByBillId', 'settledAt', 'paymentDate', 'paidAt', 'paymentMethod', 'receiptNo'])
+          ) ||
+          // Action 2: Print count increment only (Duplicate Copy watermark)
+          (
+            isNonNegativeNumber(incoming().printCount) &&
+            incoming().printCount == (existing().printCount + 1) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['printCount'])
+          ) ||
+          // Action 3: Admin Void/Reversal only (soft delete)
+          (
+            isAdmin() &&
+            incoming().status == 'रद्द' &&
+            incoming().isVoided == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isVoided'])
+          ) ||
+          // Action 4: Bill & Receipt Email Delivery Tracking (No-Duplicate SENT Lock)
+          (
+            existing().isVoided == false &&
+            incoming().status == existing().status &&
+            incoming().paidAmount == existing().paidAmount &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'billEmailStatus', 'billEmailSentAt', 'billEmailSentTo', 'billEmailMessageId', 'billEmailError',
+              'receiptEmailStatus', 'receiptEmailSentAt', 'receiptEmailSentTo', 'receiptEmailMessageId', 'receiptEmailError'
+            ]) &&
+            (
+              !incoming().diff(existing()).affectedKeys().hasAny(['billEmailStatus', 'billEmailSentAt', 'billEmailSentTo', 'billEmailMessageId', 'billEmailError']) ||
+              (
+                (!('billEmailStatus' in existing()) || existing().billEmailStatus != 'SENT') &&
+                incoming().billEmailStatus is string && incoming().billEmailStatus in ['SENT', 'FAILED', 'NO_EMAIL'] &&
+                isOptionalString(incoming(), 'billEmailSentAt', 40) &&
+                isOptionalString(incoming(), 'billEmailSentTo', 240) &&
+                isOptionalString(incoming(), 'billEmailMessageId', 128) &&
+                isOptionalString(incoming(), 'billEmailError', 300)
+              )
+            ) &&
+            (
+              !incoming().diff(existing()).affectedKeys().hasAny(['receiptEmailStatus', 'receiptEmailSentAt', 'receiptEmailSentTo', 'receiptEmailMessageId', 'receiptEmailError']) ||
+              (
+                existing().status == 'बुझाइएको' &&
+                (!('receiptEmailStatus' in existing()) || existing().receiptEmailStatus != 'SENT') &&
+                incoming().receiptEmailStatus is string && incoming().receiptEmailStatus in ['SENT', 'FAILED', 'NO_EMAIL'] &&
+                isOptionalString(incoming(), 'receiptEmailSentAt', 40) &&
+                isOptionalString(incoming(), 'receiptEmailSentTo', 240) &&
+                isOptionalString(incoming(), 'receiptEmailMessageId', 128) &&
+                isOptionalString(incoming(), 'receiptEmailError', 300)
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(billId) && isAdmin();
+    }
+
+    // Bill Adjustments (Maker-Checker: request.auth.uid != existing().requestedByUid)
+    match /billAdjustments/{adjustmentId} {
+      allow get: if isValidId(adjustmentId) && isViewer();
+      allow list: if isViewer() && resource.data.ward in ['10', '11'];
+      allow create: if isValidId(adjustmentId) && isStaff() && isValidAdjustment(incoming()) &&
+        incoming().id == adjustmentId &&
+        incoming().status == 'PENDING_ADMIN' &&
+        incoming().requestedByUid == request.auth.uid &&
+        exists(/databases/$(database)/documents/bills/$(incoming().billId));
+      allow update: if isValidId(adjustmentId) && isAdmin() && isValidAdjustment(incoming()) &&
+        existing().status == 'PENDING_ADMIN' &&
+        incoming().status in ['APPROVED', 'REJECTED'] &&
+        request.auth.uid != existing().requestedByUid &&
+        incoming().approvedByUid == request.auth.uid &&
+        ('decidedAt' in incoming()) &&
+        incoming().billId == existing().billId &&
+        incoming().consumerId == existing().consumerId &&
+        incoming().requestedByUid == existing().requestedByUid &&
+        incoming().amount == existing().amount &&
+        incoming().type == existing().type &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'approvedByUid', 'approvedByEmail', 'decisionNote', 'decidedAt']);
+      allow delete: if isValidId(adjustmentId) && isAdmin();
+    }
+
+    // Double-Entry Journal Entries (Balanced Dr == Cr)
+    match /journalEntries/{entryId} {
+      allow get: if isValidId(entryId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(entryId) && isStaff() && isValidJournalEntry(incoming()) &&
+        incoming().id == entryId &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isValidId(entryId) && isAdmin() && isValidJournalEntry(incoming()) &&
+        incoming().totalDebit == existing().totalDebit &&
+        incoming().totalCredit == existing().totalCredit &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isVoided']);
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // Append-Only Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isViewer();
+      allow list: if isViewer();
+      allow create: if isValidId(logId) && isStaff() && isValidAuditLog(incoming()) &&
+        incoming().id == logId;
+      allow update, delete: if false;
+    }
+  }
+}

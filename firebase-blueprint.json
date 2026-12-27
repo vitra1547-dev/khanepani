@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized staff/admin role record for RBAC verification.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin", "operator", "auditor"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "active", "createdAt"]
+    },
+    "OrganizationSettings": {
+      "title": "OrganizationSettings",
+      "description": "Organization identity, fiscal year, and period lock configuration.",
+      "type": "object",
+      "properties": {
+        "organizationName": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 200 },
+        "fiscalYear": { "type": "string", "maxLength": 32 },
+        "lockedMonths": { "type": "array", "description": "BS billing months locked from new posting (YYYY-MM)." },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["organizationName", "address", "fiscalYear", "lockedMonths", "updatedAt", "updatedByUid"]
+    },
+    "ConsumerRecord": {
+      "title": "ConsumerRecord",
+      "description": "Registered water consumer in Arjundhara Ward 10 or 11.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 160 },
+        "meterNumber": { "type": "string", "maxLength": 64 },
+        "ward": { "type": "string", "enum": ["10", "11"] },
+        "address": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 240 },
+        "connectionDate": { "type": "string", "maxLength": 20 },
+        "initialReading": { "type": "number", "minimum": 0 },
+        "active": { "type": "boolean" },
+        "isSeed": { "type": "boolean" },
+        "isVoided": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "consumerCode", "name", "meterNumber", "ward", "address", "phone", "connectionDate", "active", "isSeed", "isVoided", "createdByUid", "createdAt"]
+    },
+    "MeterReadingRecord": {
+      "title": "MeterReadingRecord",
+      "description": "Strict 1-to-1 monthly meter reading record linked to a bill.",
+      "type": "object",
+      "properties": {
+        "readingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerName": { "type": "string", "maxLength": 160 },
+        "meterNumber": { "type": "string", "maxLength": 64 },
+        "ward": { "type": "string", "enum": ["10", "11"] },
+        "billingMonth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "readingDate": { "type": "string", "maxLength": 20 },
+        "previousReading": { "type": "number" },
+        "currentReading": { "type": "number" },
+        "consumedUnits": { "type": "number" },
+        "linkedBillNo": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "meterCondition": { "type": "string", "enum": ["सामान्य", "घर बन्द/ताला लागेको", "कुकुर छोडिएको", "मिटर बिग्रिएको"] },
+        "remarks": { "type": "string", "maxLength": 200 },
+        "isSeed": { "type": "boolean" },
+        "isVoided": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["readingId", "consumerId", "consumerName", "meterNumber", "ward", "billingMonth", "readingDate", "previousReading", "currentReading", "consumedUnits", "linkedBillNo", "isSeed", "isVoided", "createdByUid", "createdAt"]
+    },
+    "BillRecord": {
+      "title": "BillRecord",
+      "description": "Immutable water bill with deterministic ID {consumerId}_{year}_{month}.",
+      "type": "object",
+      "properties": {
+        "billId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billNo": { "type": "string", "maxLength": 64 },
+        "linkedReadingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "readingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerName": { "type": "string", "maxLength": 160 },
+        "meterNumber": { "type": "string", "maxLength": 64 },
+        "ward": { "type": "string", "enum": ["10", "11"] },
+        "address": { "type": "string", "maxLength": 200 },
+        "billingMonth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "billingYear": { "type": "string", "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "billingMonthNum": { "type": "string", "maxLength": 2, "pattern": "^[0-9]{2}$" },
+        "issueDate": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "previousReading": { "type": "number" },
+        "currentReading": { "type": "number" },
+        "consumedUnits": { "type": "number" },
+        "minCharge": { "type": "number" },
+        "extraUnits": { "type": "number" },
+        "extraCharge": { "type": "number" },
+        "arrears": { "type": "number" },
+        "arrearsUnits": { "type": "number" },
+        "discount": { "type": "number" },
+        "estimatedAmount": { "type": "number" },
+        "totalPayable": { "type": "number" },
+        "settledAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["बाँकी", "बुझाइएको", "रद्द"] },
+        "settledByBillId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "settledAt": { "type": "string", "maxLength": 40 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "paidAt": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "maxLength": 40 },
+        "receiptNo": { "type": "string", "maxLength": 64 },
+        "printCount": { "type": "number" },
+        "billEmailStatus": { "type": "string", "enum": ["SENT", "FAILED", "NO_EMAIL"] },
+        "billEmailSentAt": { "type": "string", "maxLength": 40 },
+        "billEmailSentTo": { "type": "string", "maxLength": 240 },
+        "billEmailMessageId": { "type": "string", "maxLength": 128 },
+        "billEmailError": { "type": "string", "maxLength": 300 },
+        "receiptEmailStatus": { "type": "string", "enum": ["SENT", "FAILED", "NO_EMAIL"] },
+        "receiptEmailSentAt": { "type": "string", "maxLength": 40 },
+        "receiptEmailSentTo": { "type": "string", "maxLength": 240 },
+        "receiptEmailMessageId": { "type": "string", "maxLength": 128 },
+        "receiptEmailError": { "type": "string", "maxLength": 300 },
+        "isLocked": { "type": "boolean" },
+        "isSeed": { "type": "boolean" },
+        "isVoided": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["billId", "billNo", "linkedReadingId", "readingId", "consumerId", "consumerName", "meterNumber", "ward", "address", "billingMonth", "billingYear", "billingMonthNum", "issueDate", "dueDate", "previousReading", "currentReading", "consumedUnits", "minCharge", "extraUnits", "extraCharge", "arrears", "arrearsUnits", "discount", "estimatedAmount", "totalPayable", "paidAmount", "status", "printCount", "isLocked", "isSeed", "isVoided", "createdByUid", "createdAt"]
+    },
+    "BillAdjustmentRecord": {
+      "title": "BillAdjustmentRecord",
+      "description": "Audit-ready Credit Note / Debit Adjustment / Reversal requiring Maker-Checker approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "billId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "consumerName": { "type": "string", "maxLength": 160 },
+        "ward": { "type": "string", "enum": ["10", "11"] },
+        "billingMonth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "type": { "type": "string", "enum": ["CREDIT_NOTE", "DEBIT_ADJUSTMENT", "REVERSAL"] },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["PENDING_ADMIN", "APPROVED", "REJECTED"] },
+        "requestedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestedByEmail": { "type": "string", "maxLength": 200 },
+        "approvedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "approvedByEmail": { "type": "string", "maxLength": 200 },
+        "decisionNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "decidedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "billId", "consumerId", "consumerName", "ward", "billingMonth", "type", "amount", "reason", "status", "requestedByUid", "requestedByEmail", "createdAt"]
+    },
+    "JournalEntryRecord": {
+      "title": "JournalEntryRecord",
+      "description": "Balanced double-entry journal entry using Chart of Accounts 1110-5410.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryDate": { "type": "string", "maxLength": 20 },
+        "billingMonth": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "sourceType": { "type": "string", "enum": ["BILL_GENERATION", "PAYMENT", "ADJUSTMENT", "EXPENSE", "BANK_DEPOSIT", "REVERSAL"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 400 },
+        "lines": { "type": "array", "description": "Bounded debit/credit journal lines (2..12 lines)." },
+        "totalDebit": { "type": "number" },
+        "totalCredit": { "type": "number" },
+        "isSeed": { "type": "boolean" },
+        "isVoided": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entryDate", "billingMonth", "sourceType", "sourceId", "description", "lines", "totalDebit", "totalCredit", "isSeed", "isVoided", "createdByUid", "createdAt"]
+    },
+    "AuditLogRecord": {
+      "title": "AuditLogRecord",
+      "description": "Append-only system audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "entityType", "entityId", "summary", "actorUid", "actorEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin/operator/auditor accounts."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OrganizationSettings" },
+      "description": "Organization identity, fiscal year, and period lock settings."
+    },
+    "/consumers/{consumerId}": {
+      "schema": { "$ref": "#/entities/ConsumerRecord" },
+      "description": "Registered water consumers strictly in Ward 10 or Ward 11."
+    },
+    "/meterReadings/{readingId}": {
+      "schema": { "$ref": "#/entities/MeterReadingRecord" },
+      "description": "Strict 1-to-1 monthly meter readings linked to bills."
+    },
+    "/bills/{billId}": {
+      "schema": { "$ref": "#/entities/BillRecord" },
+      "description": "Deterministic locked water bills ({consumerId}_{year}_{month})."
+    },
+    "/billAdjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/BillAdjustmentRecord" },
+      "description": "Credit Note / Debit Adjustment / Reversal workflow records."
+    },
+    "/journalEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntryRecord" },
+      "description": "Double-entry accounting journal entries (Chart of Accounts 1110-5410)."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Append-only immutable audit logs."
+    }
+  }
+}

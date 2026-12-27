@@ -1,0 +1,6 @@
+{
+  "name": "खानेपानी बिलिङ व्यवस्थापन",
+  "description": "चुथाई सालबारी खानेपानी तथा सरसफाई उपभोक्ता समिति (अर्जुनधारा न.पा-१० र ११, झापा) — Cloud-First, Audit-Ready खानेपानी बिलिङ तथा लेखा प्रणाली।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
