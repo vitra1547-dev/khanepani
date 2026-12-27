@@ -1,10 +1,10 @@
 import type { BillPdfDocumentData } from '../types/water';
 
 export const TESTING_CONSUMER_EMAILS = [
-  'd78914032@gmail.com',
-  'd75642466@gmail.com',
-  'vitra1547@gmail.com',
   'ytre39616@gmail.com',
+  'vitra1547@gmail.com',
+  'd75642466@gmail.com',
+  'd78914032@gmail.com',
 ] as const;
 
 export const DEFAULT_TESTING_EMAILS_STRING = TESTING_CONSUMER_EMAILS.join(', ');
@@ -143,3 +143,31 @@ export function buildGmailRawMimeMessage(params: {
 
   return toBase64Url(encodeUtf8Base64(mimeLines.join('\r\n')));
 }
+
+export type GmailRequiredAction = 'READING' | 'PAYMENT';
+
+export function validateActiveGmailForAction(
+  session: {
+    email?: string | null;
+    accessToken?: string | null;
+    isExpired?: boolean;
+  },
+  action: GmailRequiredAction,
+): string | null {
+  const hasEmail = Boolean(session.email && session.email.trim());
+  const hasToken = Boolean(session.accessToken && session.accessToken.trim());
+  if (hasEmail && hasToken && !session.isExpired) {
+    return null;
+  }
+
+  if (action === 'PAYMENT') {
+    return session.isExpired
+      ? 'स्वचालित Gmail सेवाको सत्र म्याद सकिएको छ। बिल भुक्तानी गर्नुअघि कृपया माथिबाट पुनः सक्रिय गर्नुहोस्।'
+      : 'बिल भुक्तानी गर्न अनिवार्य रूपमा स्वचालित Gmail सेवा सक्रिय हुनुपर्छ। कृपया पहिले Gmail जडान वा सक्रिय गर्नुहोस्।';
+  }
+
+  return session.isExpired
+    ? 'स्वचालित Gmail सेवाको सत्र म्याद सकिएको छ। मिटर रिडिङ सेभ गर्नुअघि कृपया माथिबाट पुनः सक्रिय गर्नुहोस्।'
+    : 'मिटर रिडिङ सेभ गरी बिल जारी गर्न अनिवार्य रूपमा स्वचालित Gmail सेवा सक्रिय हुनुपर्छ। कृपया पहिले Gmail जडान वा सक्रिय गर्नुहोस्।';
+}
+

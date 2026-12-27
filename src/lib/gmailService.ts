@@ -10,8 +10,14 @@ import {
   setCachedGmailSession,
 } from './firebase';
 
-export async function connectCommitteeGmail(): Promise<{ email: string; accessToken: string }> {
+export async function connectCommitteeGmail(
+  loginHint?: string | null,
+): Promise<{ email: string; accessToken: string }> {
   try {
+    const hint = (loginHint || gmailAuth.currentUser?.email || '').trim();
+    if (hint) {
+      gmailProvider.setCustomParameters({ login_hint: hint });
+    }
     const result = await signInWithPopup(gmailAuth, gmailProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {

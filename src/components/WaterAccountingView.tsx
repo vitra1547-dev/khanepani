@@ -162,12 +162,12 @@ export const WaterAccountingView: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-line bg-surface-elevated p-4">
-        <h2 className="text-lg font-bold text-ink flex items-center gap-2">
-          <BookOpen className="h-5 w-5 text-primary" />
+      <div className="rounded-xl border border-line bg-surface-elevated p-4 sm:p-5">
+        <h2 className="text-xl sm:text-2xl font-bold text-ink flex items-center gap-2.5">
+          <BookOpen className="h-6 w-6 text-primary" />
           लेखा, कोष र अडिट व्यवस्थापन
         </h2>
-        <p className="text-xs text-ink-muted">
+        <p className="text-sm text-ink-muted mt-1">
           Double-Entry प्रणाली • आ.व. {settings.fiscalYear} • Trial Balance स्थिति:{' '}
           <strong className={trialBalance.balanced ? 'text-positive' : 'text-danger'}>
             {trialBalance.balanced ? 'सन्तुलित (Dr = Cr)' : 'असन्तुलित!'}
@@ -176,13 +176,13 @@ export const WaterAccountingView: React.FC = () => {
       </div>
 
       {/* Sub-tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto pb-1">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+            className={`min-h-[46px] shrink-0 inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
               tab === t.id
                 ? 'border-primary bg-primary text-primary-ink'
                 : 'border-line bg-surface-elevated text-ink-muted hover:text-ink hover:bg-secondary'
@@ -190,7 +190,7 @@ export const WaterAccountingView: React.FC = () => {
           >
             {t.label}
             {t.badge !== undefined && t.badge > 0 && (
-              <span className="rounded bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
+              <span className="rounded bg-danger px-2 py-0.5 text-xs font-bold text-white">
                 {toNepaliDigits(t.badge)}
               </span>
             )}
@@ -200,48 +200,50 @@ export const WaterAccountingView: React.FC = () => {
 
       {/* Journals */}
       {tab === 'journals' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {journals.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface-elevated p-8 text-center text-xs text-ink-muted">
+            <div className="rounded-xl border border-line bg-surface-elevated p-8 text-center text-sm sm:text-base text-ink-muted">
               कुनै जर्नल भौचर प्रविष्ट भएको छैन।
             </div>
           ) : (
             journals.map((j) => (
-              <div key={j.id} className="rounded-xl border border-line bg-surface-elevated p-4 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-line">
+              <div key={j.id} className="rounded-xl border border-line bg-surface-elevated p-4 sm:p-5 text-sm sm:text-base">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-3 pb-3 border-b border-line">
                   <div>
                     <span className="font-mono font-bold text-primary mr-2">{j.id}</span>
-                    <span className="rounded bg-secondary px-2 py-0.5 text-[10px] font-semibold text-primary">
+                    <span className="rounded bg-secondary px-2 py-0.5 text-xs font-bold text-primary">
                       {j.sourceType}
                     </span>
-                    <p className="mt-1 font-semibold text-ink">{j.description}</p>
+                    <p className="mt-1.5 font-bold text-ink">{j.description}</p>
                   </div>
                   <div className="text-right text-ink-muted">
-                    <div>{formatNepaliDate(j.entryDate)}</div>
-                    <div className="font-semibold text-ink tabular-nums">
+                    <div className="text-sm">{formatNepaliDate(j.entryDate)}</div>
+                    <div className="font-bold text-ink tabular-nums">
                       Dr/Cr: {formatRupees(j.totalDebit)}
                     </div>
                   </div>
                 </div>
-                <table className="w-full text-left border-collapse">
-                  <tbody>
-                    {j.lines.map((l, idx) => (
-                      <tr key={idx} className="border-b border-line/60 last:border-b-0">
-                        <td className="py-1 font-mono text-ink-muted w-16">{l.accountCode}</td>
-                        <td className="py-1 text-ink">
-                          {l.accountName}
-                          {l.memo && <span className="ml-2 text-[10px] text-ink-muted">— {l.memo}</span>}
-                        </td>
-                        <td className="py-1 text-right tabular-nums w-28 font-medium">
-                          {l.debit > 0 ? formatRupees(l.debit) : '—'}
-                        </td>
-                        <td className="py-1 text-right tabular-nums w-28 font-medium">
-                          {l.credit > 0 ? formatRupees(l.credit) : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <tbody>
+                      {j.lines.map((l, idx) => (
+                        <tr key={idx} className="border-b border-line/60 last:border-b-0">
+                          <td className="py-2 font-mono text-ink-muted w-20">{l.accountCode}</td>
+                          <td className="py-2 text-ink">
+                            {l.accountName}
+                            {l.memo && <span className="ml-2 text-xs sm:text-sm text-ink-muted">— {l.memo}</span>}
+                          </td>
+                          <td className="py-2 text-right tabular-nums w-32 font-semibold">
+                            {l.debit > 0 ? formatRupees(l.debit) : '—'}
+                          </td>
+                          <td className="py-2 text-right tabular-nums w-32 font-semibold">
+                            {l.credit > 0 ? formatRupees(l.credit) : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ))
           )}
@@ -252,22 +254,22 @@ export const WaterAccountingView: React.FC = () => {
       {tab === 'coa' && (
         <div className="rounded-xl border border-line bg-surface-elevated overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-sm sm:text-base border-collapse">
               <thead className="bg-surface border-b border-line text-ink-muted">
                 <tr>
-                  <th className="py-3 px-3 font-medium">कोड</th>
-                  <th className="py-3 px-3 font-medium">लेखा शीर्षक (नेपाली)</th>
-                  <th className="py-3 px-3 font-medium">प्रकार</th>
-                  <th className="py-3 px-3 font-medium">सामान्य सन्तुलन</th>
+                  <th className="py-3.5 px-4 font-semibold">कोड</th>
+                  <th className="py-3.5 px-4 font-semibold">लेखा शीर्षक (नेपाली)</th>
+                  <th className="py-3.5 px-4 font-semibold">प्रकार</th>
+                  <th className="py-3.5 px-4 font-semibold">सामान्य सन्तुलन</th>
                 </tr>
               </thead>
               <tbody>
                 {CHART_OF_ACCOUNTS.map((a) => (
                   <tr key={a.code} className="border-b border-line last:border-b-0">
-                    <td className="py-2.5 px-3 font-mono font-bold text-primary">{a.code}</td>
-                    <td className="py-2.5 px-3 font-semibold text-ink">{a.nameNe}</td>
-                    <td className="py-2.5 px-3 text-ink-muted">{a.category}</td>
-                    <td className="py-2.5 px-3 font-semibold">{a.normalBalance}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-primary">{a.code}</td>
+                    <td className="py-3 px-4 font-semibold text-ink">{a.nameNe}</td>
+                    <td className="py-3 px-4 text-ink-muted">{a.category}</td>
+                    <td className="py-3 px-4 font-semibold">{a.normalBalance}</td>
                   </tr>
                 ))}
               </tbody>
@@ -278,50 +280,50 @@ export const WaterAccountingView: React.FC = () => {
 
       {/* Trial Balance */}
       {tab === 'trial' && (
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-              <Scale className="h-4 w-4 text-primary" />
+        <div className="rounded-xl border border-line bg-surface-elevated p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base sm:text-lg font-bold text-ink flex items-center gap-2">
+              <Scale className="h-5 w-5 text-primary" />
               सन्तुलन परीक्षण (Trial Balance)
             </h3>
-            <span className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-bold ${
+            <span className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-bold ${
               trialBalance.balanced ? 'bg-positive/15 text-positive' : 'bg-danger/15 text-danger'
             }`}>
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-4 w-4" />
               {trialBalance.balanced ? 'Dr == Cr सन्तुलित' : 'असन्तुलित'}
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-sm sm:text-base border-collapse">
               <thead className="bg-surface border-b border-line text-ink-muted">
                 <tr>
-                  <th className="py-2.5 px-3 font-medium">कोड</th>
-                  <th className="py-2.5 px-3 font-medium">खाता नाम</th>
-                  <th className="py-2.5 px-3 font-medium text-right">डेबिट (Dr)</th>
-                  <th className="py-2.5 px-3 font-medium text-right">क्रेडिट (Cr)</th>
+                  <th className="py-3 px-4 font-semibold">कोड</th>
+                  <th className="py-3 px-4 font-semibold">खाता नाम</th>
+                  <th className="py-3 px-4 font-semibold text-right">डेबिट (Dr)</th>
+                  <th className="py-3 px-4 font-semibold text-right">क्रेडिट (Cr)</th>
                 </tr>
               </thead>
               <tbody>
                 {trialBalance.rows.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-ink-muted">जर्नल प्रविष्टि छैन।</td>
+                    <td colSpan={4} className="py-8 text-center text-ink-muted">जर्नल प्रविष्टि छैन।</td>
                   </tr>
                 ) : (
                   trialBalance.rows.map((r) => (
                     <tr key={r.code} className="border-b border-line">
-                      <td className="py-2 px-3 font-mono font-bold text-primary">{r.code}</td>
-                      <td className="py-2 px-3 text-ink">{r.nameNe}</td>
-                      <td className="py-2 px-3 text-right tabular-nums">{r.netDebit > 0 ? formatRupees(r.netDebit) : '—'}</td>
-                      <td className="py-2 px-3 text-right tabular-nums">{r.netCredit > 0 ? formatRupees(r.netCredit) : '—'}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-primary">{r.code}</td>
+                      <td className="py-3 px-4 text-ink">{r.nameNe}</td>
+                      <td className="py-3 px-4 text-right tabular-nums">{r.netDebit > 0 ? formatRupees(r.netDebit) : '—'}</td>
+                      <td className="py-3 px-4 text-right tabular-nums">{r.netCredit > 0 ? formatRupees(r.netCredit) : '—'}</td>
                     </tr>
                   ))
                 )}
               </tbody>
-              <tfoot className="bg-surface font-bold text-ink border-t-2 border-line">
+              <tfoot className="bg-surface font-extrabold text-ink border-t-2 border-line">
                 <tr>
-                  <td colSpan={2} className="py-2.5 px-3">जम्मा</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums">{formatRupees(trialBalance.totalDebit)}</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums">{formatRupees(trialBalance.totalCredit)}</td>
+                  <td colSpan={2} className="py-3.5 px-4">जम्मा</td>
+                  <td className="py-3.5 px-4 text-right tabular-nums">{formatRupees(trialBalance.totalDebit)}</td>
+                  <td className="py-3.5 px-4 text-right tabular-nums">{formatRupees(trialBalance.totalCredit)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -331,32 +333,32 @@ export const WaterAccountingView: React.FC = () => {
 
       {/* Adjustments Maker-Checker Queue */}
       {tab === 'adjustments' && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {adjustments.length === 0 ? (
-            <div className="rounded-xl border border-line bg-surface-elevated p-8 text-center text-xs text-ink-muted">
+            <div className="rounded-xl border border-line bg-surface-elevated p-8 text-center text-sm sm:text-base text-ink-muted">
               कुनै बिल समायोजन / Credit Note अनुरोध छैन।
             </div>
           ) : (
             adjustments.map((adj) => {
               const isSelfRequest = user?.uid === adj.requestedByUid;
               return (
-                <div key={adj.id} className="rounded-xl border border-line bg-surface-elevated p-4 text-xs space-y-2.5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                <div key={adj.id} className="rounded-xl border border-line bg-surface-elevated p-5 text-sm sm:text-base space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <span className="font-bold text-ink">{adj.consumerName}</span>
+                      <span className="font-bold text-ink text-base sm:text-lg">{adj.consumerName}</span>
                       <span className="ml-2 text-ink-muted">
                         ({formatWardLabel(adj.ward)} • बिल: <span className="font-mono">{adj.billId}</span>)
                       </span>
-                      <div className="mt-1">
-                        <span className="rounded bg-secondary px-2 py-0.5 text-[10px] font-bold text-primary mr-2">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-secondary px-2.5 py-0.5 text-xs font-bold text-primary">
                           {adj.type}
                         </span>
-                        <span className="font-bold text-ink tabular-nums">{formatRupees(adj.amount)}</span>
+                        <span className="font-extrabold text-ink tabular-nums text-base">{formatRupees(adj.amount)}</span>
                       </div>
-                      <p className="mt-1 text-ink-muted">कारण: {adj.reason}</p>
-                      <p className="text-[11px] text-ink-muted">अनुरोधकर्ता: {adj.requestedByEmail}</p>
+                      <p className="mt-1.5 text-ink-muted">कारण: {adj.reason}</p>
+                      <p className="text-xs sm:text-sm text-ink-muted">अनुरोधकर्ता: {adj.requestedByEmail}</p>
                     </div>
-                    <span className={`rounded px-2 py-1 text-[10px] font-bold ${
+                    <span className={`rounded-lg px-3 py-1 text-xs font-bold ${
                       adj.status === 'APPROVED'
                         ? 'bg-positive/15 text-positive'
                         : adj.status === 'REJECTED'
@@ -368,37 +370,37 @@ export const WaterAccountingView: React.FC = () => {
                   </div>
 
                   {adj.status === 'PENDING_ADMIN' && isAdmin && (
-                    <div className="border-t border-line pt-3 space-y-2">
+                    <div className="border-t border-line pt-3 space-y-2.5">
                       {isSelfRequest ? (
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-caution">
+                        <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-caution">
                           <ShieldAlert className="h-4 w-4 shrink-0" />
                           Maker-Checker नियम: अनुरोधकर्ताले आफैं स्वीकृत/अस्वीकृत गर्न मिल्दैन। अर्को एडमिन आवश्यक छ।
                         </div>
                       ) : (
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <input
                             type="text"
                             placeholder="निर्णय कैफियत..."
                             value={decisionNotes[adj.id] || ''}
                             onChange={(e) => setDecisionNotes((p) => ({ ...p, [adj.id]: e.target.value }))}
-                            className="flex-1 min-w-[180px] rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink"
+                            className="flex-1 min-w-[200px] min-h-[44px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink"
                           />
                           <button
                             type="button"
                             disabled={adjBusyId === adj.id}
                             onClick={() => handleDecision(adj, 'APPROVED')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-positive px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-positive px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <CheckCircle2 className="h-4 w-4" />
                             स्वीकृत
                           </button>
                           <button
                             type="button"
                             disabled={adjBusyId === adj.id}
                             onClick={() => handleDecision(adj, 'REJECTED')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-danger px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-danger px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
                           >
-                            <XCircle className="h-3.5 w-3.5" />
+                            <XCircle className="h-4 w-4" />
                             अस्वीकृत
                           </button>
                         </div>
@@ -415,34 +417,34 @@ export const WaterAccountingView: React.FC = () => {
       {/* Expense/TDS & Bank Deposit */}
       {tab === 'expense' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <form onSubmit={handleExpenseSubmit} className="rounded-xl border border-line bg-surface-elevated p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-ink">खर्च र TDS भौचर (Dr 5xxx / Cr 2310 / Cr 1110·2210)</h3>
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleExpenseSubmit} className="rounded-xl border border-line bg-surface-elevated p-5 space-y-4 text-sm sm:text-base">
+            <h3 className="text-base sm:text-lg font-bold text-ink">खर्च र TDS भौचर (Dr 5xxx / Cr 2310 / Cr 1110·2210)</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold mb-1">मिति *</label>
-                <input type="date" required value={expDate} onChange={(e) => setExpDate(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink" />
+                <label className="block font-semibold mb-1.5">मिति *</label>
+                <input type="date" required value={expDate} onChange={(e) => setExpDate(e.target.value)} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink" />
               </div>
               <div>
-                <label className="block font-semibold mb-1">खर्च शीर्षक *</label>
-                <select value={expCode} onChange={(e) => setExpCode(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink">
+                <label className="block font-semibold mb-1.5">खर्च शीर्षक *</label>
+                <select value={expCode} onChange={(e) => setExpCode(e.target.value)} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink">
                   {EXPENSE_ACCOUNTS.map((a) => (
                     <option key={a.code} value={a.code}>{a.code} — {a.nameNe}</option>
                   ))}
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
               <div>
-                <label className="block font-semibold mb-1">कुल रकम (रु.) *</label>
-                <input type="number" min="1" step="0.01" required value={expGross} onChange={(e) => setExpGross(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink tabular-nums" />
+                <label className="block font-semibold mb-1.5">कुल रकम (रु.) *</label>
+                <input type="number" min="1" step="0.01" inputMode="decimal" required value={expGross} onChange={(e) => setExpGross(e.target.value)} onWheel={(e) => e.currentTarget.blur()} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink tabular-nums" />
               </div>
               <div>
-                <label className="block font-semibold mb-1">TDS कट्टी (रु.)</label>
-                <input type="number" min="0" step="0.01" value={expTds} onChange={(e) => setExpTds(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink tabular-nums" />
+                <label className="block font-semibold mb-1.5">TDS कट्टी (रु.)</label>
+                <input type="number" min="0" step="0.01" inputMode="decimal" value={expTds} onChange={(e) => setExpTds(e.target.value)} onWheel={(e) => e.currentTarget.blur()} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink tabular-nums" />
               </div>
               <div>
-                <label className="block font-semibold mb-1">भुक्तानी स्रोत</label>
-                <select value={expSettle} onChange={(e) => setExpSettle(e.target.value as typeof expSettle)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink">
+                <label className="block font-semibold mb-1.5">भुक्तानी स्रोत</label>
+                <select value={expSettle} onChange={(e) => setExpSettle(e.target.value as typeof expSettle)} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink">
                   <option value="1110">1110 नगद</option>
                   <option value="1120">1120 बैंक</option>
                   <option value="2210">2210 तिर्न बाँकी</option>
@@ -450,41 +452,41 @@ export const WaterAccountingView: React.FC = () => {
               </div>
             </div>
             <div>
-              <label className="block font-semibold mb-1">विवरण *</label>
-              <input required value={expDesc} onChange={(e) => setExpDesc(e.target.value)} placeholder="उदा: पम्प बिजुली महसुल भुक्तानी" className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink" />
+              <label className="block font-semibold mb-1.5">विवरण *</label>
+              <input required value={expDesc} onChange={(e) => setExpDesc(e.target.value)} placeholder="उदा: पम्प बिजुली महसुल भुक्तानी" className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink" />
             </div>
             <button
               type="submit"
               disabled={!isStaff || expBusy}
-              className="rounded-lg bg-primary px-4 py-2 font-bold text-primary-ink disabled:opacity-50"
+              className="min-h-[48px] rounded-xl bg-primary px-5 py-2.5 text-sm sm:text-base font-bold text-primary-ink disabled:opacity-50"
             >
               {expBusy ? 'प्रविष्ट हुँदैछ...' : 'खर्च भौचर सेभ गर्नुहोस्'}
             </button>
           </form>
 
-          <form onSubmit={handleDepositSubmit} className="rounded-xl border border-line bg-surface-elevated p-5 space-y-3 text-xs">
-            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-              <Landmark className="h-4 w-4 text-primary" />
+          <form onSubmit={handleDepositSubmit} className="rounded-xl border border-line bg-surface-elevated p-5 space-y-4 text-sm sm:text-base">
+            <h3 className="text-base sm:text-lg font-bold text-ink flex items-center gap-2">
+              <Landmark className="h-5 w-5 text-primary" />
               बैंक जम्मा भौचर (Dr 1120 / Cr 1110)
             </h3>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
-                <label className="block font-semibold mb-1">मिति *</label>
-                <input type="date" required value={depDate} onChange={(e) => setDepDate(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink" />
+                <label className="block font-semibold mb-1.5">मिति *</label>
+                <input type="date" required value={depDate} onChange={(e) => setDepDate(e.target.value)} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink" />
               </div>
               <div>
-                <label className="block font-semibold mb-1">रकम (रु.) *</label>
-                <input type="number" min="1" step="0.01" required value={depAmount} onChange={(e) => setDepAmount(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink tabular-nums" />
+                <label className="block font-semibold mb-1.5">रकम (रु.) *</label>
+                <input type="number" min="1" step="0.01" inputMode="decimal" required value={depAmount} onChange={(e) => setDepAmount(e.target.value)} onWheel={(e) => e.currentTarget.blur()} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink tabular-nums" />
               </div>
             </div>
             <div>
-              <label className="block font-semibold mb-1">विवरण *</label>
-              <input required value={depDesc} onChange={(e) => setDepDesc(e.target.value)} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink" />
+              <label className="block font-semibold mb-1.5">विवरण *</label>
+              <input required value={depDesc} onChange={(e) => setDepDesc(e.target.value)} className="w-full min-h-[46px] rounded-xl border border-line bg-surface px-3.5 py-2 text-ink" />
             </div>
             <button
               type="submit"
               disabled={!isStaff || depBusy}
-              className="rounded-lg bg-accent px-4 py-2 font-bold text-accent-ink disabled:opacity-50"
+              className="min-h-[48px] rounded-xl bg-accent px-5 py-2.5 text-sm sm:text-base font-bold text-accent-ink disabled:opacity-50"
             >
               {depBusy ? 'प्रविष्ट हुँदैछ...' : 'बैंक जम्मा सेभ गर्नुहोस्'}
             </button>
@@ -494,12 +496,12 @@ export const WaterAccountingView: React.FC = () => {
 
       {/* Period Lock (साउन–असार) */}
       {tab === 'locks' && (
-        <div className="rounded-xl border border-line bg-surface-elevated p-4 space-y-4">
+        <div className="rounded-xl border border-line bg-surface-elevated p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-bold text-ink">अवधि लक (Period Lock — साउन–असार)</h3>
-            <p className="text-xs text-ink-muted">लक गरिएका महिनामा नयाँ बिल, भुक्तानी वा खर्च भौचर प्रविष्ट गर्न मिल्दैन।</p>
+            <h3 className="text-base sm:text-lg font-bold text-ink">अवधि लक (Period Lock — साउन–असार)</h3>
+            <p className="text-sm text-ink-muted">लक गरिएका महिनामा नयाँ बिल, भुक्तानी वा खर्च भौचर प्रविष्ट गर्न मिल्दैन।</p>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
             {BS_MONTH_OPTIONS.map((m) => {
               const locked = isPeriodLocked(m.code, settings.lockedMonths);
               return (
@@ -508,14 +510,14 @@ export const WaterAccountingView: React.FC = () => {
                   type="button"
                   disabled={!isAdmin || lockBusy}
                   onClick={() => toggleMonthLock(m.code)}
-                  className={`flex items-center justify-between rounded-xl border p-3 text-xs font-semibold transition disabled:opacity-60 ${
+                  className={`min-h-[54px] flex items-center justify-between rounded-xl border p-4 text-sm sm:text-base font-bold transition disabled:opacity-60 ${
                     locked
                       ? 'border-danger/50 bg-danger/10 text-danger'
                       : 'border-line bg-surface text-ink hover:bg-secondary'
                   }`}
                 >
                   <span>{formatBillingMonthLabel(m.code)}</span>
-                  {locked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4 text-ink-muted" />}
+                  {locked ? <Lock className="h-5 w-5" /> : <Unlock className="h-5 w-5 text-ink-muted" />}
                 </button>
               );
             })}
@@ -526,32 +528,32 @@ export const WaterAccountingView: React.FC = () => {
       {/* Append-Only Audit Log */}
       {tab === 'audit' && (
         <div className="rounded-xl border border-line bg-surface-elevated overflow-hidden">
-          <div className="p-4 border-b border-line flex items-center gap-2">
-            <ClipboardList className="h-4 w-4 text-primary" />
-            <h3 className="text-sm font-bold text-ink">अपरिवर्तनीय अडिट लग (Append-Only Audit Log)</h3>
+          <div className="p-5 border-b border-line flex items-center gap-2.5">
+            <ClipboardList className="h-5 w-5 text-primary" />
+            <h3 className="text-base sm:text-lg font-bold text-ink">अपरिवर्तनीय अडिट लग (Append-Only Audit Log)</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-sm sm:text-base border-collapse">
               <thead className="bg-surface border-b border-line text-ink-muted">
                 <tr>
-                  <th className="py-2.5 px-3 font-medium">समय</th>
-                  <th className="py-2.5 px-3 font-medium">कार्य</th>
-                  <th className="py-2.5 px-3 font-medium">विवरण</th>
-                  <th className="py-2.5 px-3 font-medium">प्रयोगकर्ता</th>
+                  <th className="py-3 px-4 font-semibold">समय</th>
+                  <th className="py-3 px-4 font-semibold">कार्य</th>
+                  <th className="py-3 px-4 font-semibold">विवरण</th>
+                  <th className="py-3 px-4 font-semibold">प्रयोगकर्ता</th>
                 </tr>
               </thead>
               <tbody>
                 {auditLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-ink-muted">अडिट लग खाली छ।</td>
+                    <td colSpan={4} className="py-8 text-center text-ink-muted">अडिट लग खाली छ।</td>
                   </tr>
                 ) : (
                   auditLogs.map((log) => (
                     <tr key={log.id} className="border-b border-line last:border-b-0">
-                      <td className="py-2 px-3 whitespace-nowrap text-ink-muted">{formatNepaliDate(log.createdAt)}</td>
-                      <td className="py-2 px-3 font-mono font-semibold text-primary">{log.action}</td>
-                      <td className="py-2 px-3 text-ink">{log.summary}</td>
-                      <td className="py-2 px-3 text-ink-muted">{log.actorEmail}</td>
+                      <td className="py-3 px-4 whitespace-nowrap text-ink-muted">{formatNepaliDate(log.createdAt)}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-primary">{log.action}</td>
+                      <td className="py-3 px-4 text-ink">{log.summary}</td>
+                      <td className="py-3 px-4 text-ink-muted">{log.actorEmail}</td>
                     </tr>
                   ))
                 )}

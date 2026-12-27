@@ -213,14 +213,14 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
   if (isDatabaseEmpty) {
     return (
       <div className="space-y-6">
-        <div className="rounded-2xl border border-line bg-surface-elevated p-8 text-center max-w-2xl mx-auto">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-primary">
-            {isOffline ? <WifiOff className="h-6 w-6" /> : <Droplets className="h-6 w-6" />}
+        <div className="rounded-2xl border border-line bg-surface-elevated p-6 sm:p-10 text-center w-full max-w-none">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-secondary text-primary">
+            {isOffline ? <WifiOff className="h-7 w-7" /> : <Droplets className="h-7 w-7" />}
           </div>
-          <h2 className="text-xl font-bold text-ink">
+          <h2 className="text-2xl font-bold text-ink">
             {isOffline ? 'अहिले प्रणाली अफलाइन छ' : 'क्लाउड डाटाबेस खाली छ'}
           </h2>
-          <p className="mt-2 text-sm text-ink-muted leading-relaxed">
+          <p className="mt-2 text-base text-ink-muted leading-relaxed">
             {isOffline
               ? 'नयाँ उपकरणमा क्लाउड सर्भरसँग जडान नभएकोले स्वचालित नक्कली डेटा लोड गरिएको छैन। इन्टरनेट जडान जाँच गरेर पुनः प्रयास गर्नुहोस्।'
               : 'उत्पादन सुरक्षाका लागि खाली Firestore डाटाबेसमा स्वचालित रूपमा नक्कली डेटा राखिँदैन। संलग्न PDF सूची वा नयाँ उपभोक्ता दर्ताबाट सुरु गर्नुहोस्।'}
@@ -231,7 +231,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
                 type="button"
                 disabled={pdfImportBusy}
                 onClick={handleImportPdfDirect}
-                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-ink hover:opacity-90 transition disabled:opacity-50"
+                className="min-h-[48px] inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm sm:text-base font-bold text-primary-ink hover:opacity-90 transition disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {pdfImportBusy
@@ -242,7 +242,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
             <button
               type="button"
               onClick={() => onNavigate('customers')}
-              className="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-secondary transition"
+              className="min-h-[48px] rounded-xl border border-line bg-surface px-5 py-2.5 text-sm sm:text-base font-semibold text-ink hover:bg-secondary transition"
             >
               उपभोक्ता दर्ता गर्नुहोस्
             </button>
@@ -251,7 +251,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
                 type="button"
                 disabled={seedingBusy}
                 onClick={handleLoadSeed}
-                className="rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink hover:bg-secondary transition disabled:opacity-50"
+                className="min-h-[48px] rounded-xl border border-line bg-surface px-5 py-2.5 text-sm sm:text-base font-medium text-ink hover:bg-secondary transition disabled:opacity-50"
               >
                 {seedingBusy ? 'लोड हुँदैछ...' : 'नमुना डेटा (isSeed: true) राख्नुहोस्'}
               </button>
@@ -268,25 +268,25 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
   return (
     <div className="space-y-6">
       {/* Header & Month List Filter (List of BS Months, NOT Day Numbers) */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-xl border border-line bg-surface-elevated p-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 rounded-xl border border-line bg-surface-elevated p-4 sm:p-5">
         <div>
-          <h2 className="text-lg font-bold text-ink">ड्यासबोर्ड सारांश</h2>
-          <p className="text-xs text-ink-muted">
+          <h2 className="text-xl sm:text-2xl font-bold text-ink">ड्यासबोर्ड सारांश</h2>
+          <p className="text-sm text-ink-muted mt-0.5">
             अर्जुनधारा न.पा-१० र ११ • सक्रिय महिना: <strong className="text-ink">{formatBillingMonthLabel(activeMonth)}</strong>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-primary" />
-            <label htmlFor="dashboard-month-select" className="text-xs font-medium text-ink-muted">
+          <div className="flex items-center gap-2.5">
+            <CalendarDays className="h-5 w-5 text-primary" />
+            <label htmlFor="dashboard-month-select" className="text-sm font-semibold text-ink-muted">
               महिना छान्नुहोस्:
             </label>
             <select
               id="dashboard-month-select"
               value={activeMonth}
               onChange={(e) => setActiveMonth(e.target.value)}
-              className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink focus:border-primary focus:outline-none"
+              className="min-h-[44px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm sm:text-base font-bold text-ink focus:border-primary focus:outline-none"
             >
               {BS_MONTH_OPTIONS.map((m) => (
                 <option key={m.code} value={m.code}>
@@ -299,7 +299,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
       </div>
 
       {/* Month Strip (List of Months — quick jump, zero day numbers) */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto pb-1">
         {BS_MONTH_OPTIONS.map((m) => {
           const active = m.code === activeMonth;
           return (
@@ -307,7 +307,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
               key={m.code}
               type="button"
               onClick={() => setActiveMonth(m.code)}
-              className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+              className={`min-h-[42px] shrink-0 rounded-xl border px-4 py-2 text-sm font-semibold transition ${
                 active
                   ? 'border-primary bg-primary text-primary-ink'
                   : 'border-line bg-surface-elevated text-ink-muted hover:text-ink hover:bg-secondary'
@@ -321,20 +321,20 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
 
       {/* Pending PDF Consumer Sync Banner directly on Dashboard */}
       {isStaff && !isOffline && pendingPdfConsumers.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-secondary px-4 py-3.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/35 bg-secondary px-5 py-4 text-sm sm:text-base">
           <div>
             <p className="font-bold text-primary">
               संलग्न PDF सूची (SK-0001 – SK-0100): {toNepaliDigits(pendingPdfConsumers.length)} नयाँ उपभोक्ता ड्यासबोर्डमा थप्न बाँकी छन्
             </p>
-            <p className="text-ink-muted mt-0.5">
+            <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
               थप्नासाथ कुल घरधुरी, वडा १०/११ को संख्या र आगामी मिटर रिडिङको अघिल्लो युनिट स्वतः अद्यावधिक हुनेछ।
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => onNavigate('customers')}
-              className="rounded-lg border border-line bg-surface-elevated px-3 py-2 font-semibold text-ink hover:bg-surface transition"
+              className="min-h-[44px] rounded-xl border border-line bg-surface-elevated px-4 py-2 text-sm font-semibold text-ink hover:bg-surface transition"
             >
               सूची हेर्नुहोस्
             </button>
@@ -342,9 +342,9 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
               type="button"
               disabled={pdfImportBusy}
               onClick={handleImportPdfDirect}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 font-bold text-primary-ink hover:opacity-90 transition disabled:opacity-50"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink hover:opacity-90 transition disabled:opacity-50"
             >
-              <Upload className="h-3.5 w-3.5" />
+              <Upload className="h-4 w-4" />
               {pdfImportBusy
                 ? 'थपिँदैछ...'
                 : `बाँकी ${toNepaliDigits(pendingPdfConsumers.length)} उपभोक्ता थप्नुहोस्`}
@@ -355,54 +355,54 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
 
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-line bg-surface-elevated p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
+        <div className="rounded-xl border border-line bg-surface-elevated p-5">
+          <div className="flex items-center justify-between text-sm font-semibold text-ink-muted">
             <span>कुल घरधुरी (वडा १० र ११)</span>
-            <Users className="h-4 w-4 text-primary" />
+            <Users className="h-5 w-5 text-primary" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-ink tabular-nums">
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-ink tabular-nums">
             {toNepaliDigits(monthStats.totalHouseholds)}
           </div>
-          <div className="mt-1 text-xs text-ink-muted">
+          <div className="mt-1.5 text-xs sm:text-sm text-ink-muted">
             वडा १०: {toNepaliDigits(ward10Stats.totalHouseholds)} • वडा ११: {toNepaliDigits(ward11Stats.totalHouseholds)}
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
+        <div className="rounded-xl border border-line bg-surface-elevated p-5">
+          <div className="flex items-center justify-between text-sm font-semibold text-ink-muted">
             <span>रिडिङ अवस्था ({formatBillingMonthLabel(activeMonth)})</span>
-            <Gauge className="h-4 w-4 text-accent" />
+            <Gauge className="h-5 w-5 text-accent" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-ink tabular-nums">
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-ink tabular-nums">
             {toNepaliDigits(monthStats.readOrBilledHouseholds)} / {toNepaliDigits(monthStats.totalHouseholds)}
           </div>
-          <div className="mt-1 text-xs text-caution">
+          <div className="mt-1.5 text-xs sm:text-sm text-caution font-medium">
             बाँकी: {toNepaliDigits(monthStats.remainingHouseholds)} घर • खपत: {formatUnits(monthStats.totalConsumedUnits)}
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
+        <div className="rounded-xl border border-line bg-surface-elevated p-5">
+          <div className="flex items-center justify-between text-sm font-semibold text-ink-muted">
             <span>उठेको महसुल</span>
-            <CheckCircle2 className="h-4 w-4 text-positive" />
+            <CheckCircle2 className="h-5 w-5 text-positive" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-positive tabular-nums">
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-positive tabular-nums">
             {formatRupees(monthStats.collectedAmount)}
           </div>
-          <div className="mt-1 text-xs text-ink-muted tabular-nums">
+          <div className="mt-1.5 text-xs sm:text-sm text-ink-muted tabular-nums">
             कुल असुलनीय: {formatRupees(monthStats.totalCollectibleAmount)} (चालु {formatRupees(monthStats.currentMonthCharge)} + बक्यौता {formatRupees(monthStats.previousArrearsAmount)})
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-muted">
+        <div className="rounded-xl border border-line bg-surface-elevated p-5">
+          <div className="flex items-center justify-between text-sm font-semibold text-ink-muted">
             <span>बाँकी बक्यौता</span>
-            <AlertCircle className="h-4 w-4 text-caution" />
+            <AlertCircle className="h-5 w-5 text-caution" />
           </div>
-          <div className="mt-2 text-2xl font-bold text-caution tabular-nums">
+          <div className="mt-2 text-2xl sm:text-3xl font-extrabold text-caution tabular-nums">
             {formatRupees(monthStats.pendingAmount)}
           </div>
-          <div className="mt-1 text-xs text-ink-muted">
+          <div className="mt-1.5 text-xs sm:text-sm text-ink-muted">
             अघिल्लो बाँकी: {formatRupees(monthStats.previousArrearsAmount)} ({formatUnits(monthStats.previousArrearsUnits)})
           </div>
         </div>
@@ -410,14 +410,14 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
 
       {/* Recharts Bar Chart + Pie Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 rounded-xl border border-line bg-surface-elevated p-4">
+        <div className="xl:col-span-2 rounded-xl border border-line bg-surface-elevated p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" />
+              <h3 className="text-base sm:text-lg font-bold text-ink flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-primary" />
                 महिना अनुसार उठेको महसुल र बाँकी बक्यौता
               </h3>
-              <p className="text-xs text-ink-muted">स्वीकृत क्रेडिट/डेबिट समायोजन सहितको यथार्थ रकम (रु.)</p>
+              <p className="text-xs sm:text-sm text-ink-muted mt-0.5">स्वीकृत क्रेडिट/डेबिट समायोजन सहितको यथार्थ रकम (रु.)</p>
             </div>
           </div>
           <div className="h-72 w-full">
@@ -443,9 +443,9 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
           </div>
         </div>
 
-        <div className="rounded-xl border border-line bg-surface-elevated p-4">
-          <h3 className="text-sm font-bold text-ink mb-1">असुली अनुपात ({formatBillingMonthLabel(activeMonth)})</h3>
-          <p className="text-xs text-ink-muted mb-3">उठेको vs तिर्न बाँकी महसुल</p>
+        <div className="rounded-xl border border-line bg-surface-elevated p-5">
+          <h3 className="text-base sm:text-lg font-bold text-ink mb-1">असुली अनुपात ({formatBillingMonthLabel(activeMonth)})</h3>
+          <p className="text-xs sm:text-sm text-ink-muted mb-3">उठेको vs तिर्न बाँकी महसुल</p>
           <div className="h-60 w-full">
             {monthStats.collectedAmount + monthStats.pendingAmount > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -477,7 +477,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
                 </PieChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center text-sm text-ink-muted">
+              <div className="flex h-full items-center justify-center text-sm sm:text-base text-ink-muted">
                 यो महिनामा बिल विवरण छैन।
               </div>
             )}
@@ -486,17 +486,17 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
       </div>
 
       {/* Ward 10 & 11 Analysis (Matching monthly structure: readings / amount / units) */}
-      <div className="rounded-xl border border-line bg-surface-elevated p-4">
+      <div className="rounded-xl border border-line bg-surface-elevated p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-bold text-ink">वडा अनुसार विश्लेषण (वडा १० र ११ मात्र)</h3>
-            <p className="text-xs text-ink-muted">महिना अनुसारको समान संरचनामा रिडिङ अवस्था, रकम र खपत युनिट</p>
+            <h3 className="text-base sm:text-lg font-bold text-ink">वडा अनुसार विश्लेषण (वडा १० र ११ मात्र)</h3>
+            <p className="text-xs sm:text-sm text-ink-muted">महिना अनुसारको समान संरचनामा रिडिङ अवस्था, रकम र खपत युनिट</p>
           </div>
-          <div className="inline-flex rounded-lg border border-line bg-surface p-0.5">
+          <div className="inline-flex flex-wrap rounded-xl border border-line bg-surface p-1 gap-1">
             <button
               type="button"
               onClick={() => setWardMetricTab('reading')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
                 wardMetricTab === 'reading' ? 'bg-primary text-primary-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -505,7 +505,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
             <button
               type="button"
               onClick={() => setWardMetricTab('amount')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
                 wardMetricTab === 'amount' ? 'bg-primary text-primary-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -514,7 +514,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
             <button
               type="button"
               onClick={() => setWardMetricTab('units')}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+              className={`min-h-[40px] rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
                 wardMetricTab === 'units' ? 'bg-primary text-primary-ink' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -571,24 +571,24 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
 
         {/* Compact matching summary table for Ward 10 & 11 */}
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
+          <table className="w-full text-left text-sm sm:text-base border-collapse">
             <thead>
               <tr className="border-b border-line text-ink-muted">
-                <th className="py-2 pr-3 font-medium">वडा</th>
-                <th className="py-2 px-3 font-medium">रिडिङ भएको / बाँकी</th>
-                <th className="py-2 px-3 font-medium">रकम (रु.)</th>
-                <th className="py-2 pl-3 font-medium">खपत युनिट</th>
+                <th className="py-3 pr-4 font-semibold">वडा</th>
+                <th className="py-3 px-4 font-semibold">रिडिङ भएको / बाँकी</th>
+                <th className="py-3 px-4 font-semibold">रकम (रु.)</th>
+                <th className="py-3 pl-4 font-semibold">खपत युनिट</th>
               </tr>
             </thead>
             <tbody>
               {[ward10Stats, ward11Stats].map((st, idx) => (
                 <tr key={idx} className="border-b border-line last:border-b-0">
-                  <td className="py-2.5 pr-3 font-semibold text-ink">{formatWardLabel(idx === 0 ? '10' : '11')}</td>
-                  <td className="py-2.5 px-3 tabular-nums">
+                  <td className="py-3.5 pr-4 font-bold text-ink">{formatWardLabel(idx === 0 ? '10' : '11')}</td>
+                  <td className="py-3.5 px-4 tabular-nums">
                     {toNepaliDigits(st.readOrBilledHouseholds)} / {toNepaliDigits(st.remainingHouseholds)} बाँकी
                   </td>
-                  <td className="py-2.5 px-3 tabular-nums font-medium">{formatRupees(st.currentMonthCharge)}</td>
-                  <td className="py-2.5 pl-3 tabular-nums">{formatUnits(st.totalConsumedUnits)}</td>
+                  <td className="py-3.5 px-4 tabular-nums font-semibold">{formatRupees(st.currentMonthCharge)}</td>
+                  <td className="py-3.5 pl-4 tabular-nums">{formatUnits(st.totalConsumedUnits)}</td>
                 </tr>
               ))}
             </tbody>
@@ -600,11 +600,11 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-ink">दैनिक विवरण हेर्नुहोस्</h3>
-            <p className="text-xs text-ink-muted">चयन गरिएको दिनका सम्पूर्ण मिटर रिडिङ र बिल भुक्तानीको सारांश</p>
+            <h3 className="text-lg sm:text-xl font-bold text-ink">दैनिक विवरण हेर्नुहोस्</h3>
+            <p className="text-xs sm:text-sm text-ink-muted">चयन गरिएको दिनका सम्पूर्ण मिटर रिडिङ र बिल भुक्तानीको सारांश</p>
           </div>
-          <div className="flex items-center gap-2">
-            <label htmlFor="daily-date-filter" className="text-xs font-medium text-ink-muted">
+          <div className="flex items-center gap-2.5">
+            <label htmlFor="daily-date-filter" className="text-sm font-semibold text-ink-muted">
               दिन छान्नुहोस्:
             </label>
             <input
@@ -612,7 +612,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="rounded-lg border border-line bg-surface-elevated px-3 py-1.5 text-sm font-medium text-ink focus:border-primary focus:outline-none"
+              className="min-h-[44px] rounded-xl border border-line bg-surface-elevated px-3.5 py-2 text-sm sm:text-base font-semibold text-ink focus:border-primary focus:outline-none"
             />
           </div>
         </div>
@@ -627,31 +627,31 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-line bg-surface-elevated p-4">
-            <h4 className="text-sm font-semibold text-ink mb-3 flex items-center gap-2">
-              <Gauge className="h-4 w-4 text-accent" />
+          <div className="rounded-xl border border-line bg-surface-elevated p-5">
+            <h4 className="text-base font-bold text-ink mb-3 flex items-center gap-2">
+              <Gauge className="h-5 w-5 text-accent" />
               {formatNepaliDate(selectedDate)} का मिटर रिडिङ — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayReadings.length)})
             </h4>
             {dayReadings.length === 0 ? (
-              <p className="text-xs text-ink-muted py-4 text-center">यो दिनमा सक्रिय महिनाको कुनै मिटर रिडिङ दर्ता छैन।</p>
+              <p className="text-sm text-ink-muted py-5 text-center">यो दिनमा सक्रिय महिनाको कुनै मिटर रिडिङ दर्ता छैन।</p>
             ) : (
-              <div className="space-y-2 max-h-56 overflow-y-auto">
+              <div className="space-y-2.5 max-h-64 overflow-y-auto">
                 {dayReadings.map((r) => (
-                  <div key={r.readingId} className="flex items-center justify-between rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                  <div key={r.readingId} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
                     <div>
-                      <div className="font-semibold text-ink flex items-center gap-1.5">
+                      <div className="font-bold text-ink flex items-center gap-1.5">
                         {r.consumerName}
                         {r.isSeed && (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-primary">नमुना</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-primary">नमुना</span>
                         )}
                       </div>
-                      <div className="text-ink-muted">
+                      <div className="text-xs sm:text-sm text-ink-muted">
                         {formatWardLabel(r.ward)} • {formatBillingMonthLabel(r.billingMonth)}
                       </div>
                     </div>
                     <div className="text-right tabular-nums">
-                      <div className="font-semibold text-ink">{formatUnits(r.consumedUnits)}</div>
-                      <div className="text-ink-muted">
+                      <div className="font-bold text-ink">{formatUnits(r.consumedUnits)}</div>
+                      <div className="text-xs sm:text-sm text-ink-muted">
                         {toNepaliDigits(r.previousReading)} → {toNepaliDigits(r.currentReading)}
                       </div>
                     </div>
@@ -661,31 +661,31 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
             )}
           </div>
 
-          <div className="rounded-xl border border-line bg-surface-elevated p-4">
-            <h4 className="text-sm font-semibold text-ink mb-3 flex items-center gap-2">
-              <ReceiptText className="h-4 w-4 text-positive" />
+          <div className="rounded-xl border border-line bg-surface-elevated p-5">
+            <h4 className="text-base font-bold text-ink mb-3 flex items-center gap-2">
+              <ReceiptText className="h-5 w-5 text-positive" />
               {formatNepaliDate(selectedDate)} का बिल भुक्तानी — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayPaidBills.length)})
             </h4>
             {dayPaidBills.length === 0 ? (
-              <p className="text-xs text-ink-muted py-4 text-center">यो दिनमा सक्रिय महिनाको कुनै बिल भुक्तानी भएको छैन।</p>
+              <p className="text-sm text-ink-muted py-5 text-center">यो दिनमा सक्रिय महिनाको कुनै बिल भुक्तानी भएको छैन।</p>
             ) : (
-              <div className="space-y-2 max-h-56 overflow-y-auto">
+              <div className="space-y-2.5 max-h-64 overflow-y-auto">
                 {dayPaidBills.map((b) => (
-                  <div key={b.billId} className="flex items-center justify-between rounded-lg border border-line bg-surface px-3 py-2 text-xs">
+                  <div key={b.billId} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
                     <div>
-                      <div className="font-semibold text-ink flex items-center gap-1.5">
+                      <div className="font-bold text-ink flex items-center gap-1.5">
                         {b.consumerName}
                         {b.isSeed && (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-primary">नमुना</span>
+                          <span className="rounded bg-secondary px-1.5 py-0.5 text-xs text-primary">नमुना</span>
                         )}
                       </div>
-                      <div className="text-ink-muted">
+                      <div className="text-xs sm:text-sm text-ink-muted">
                         {b.receiptNo || b.billId} • {b.paymentMethod || 'नगद'}
                       </div>
                     </div>
                     <div className="text-right tabular-nums">
-                      <div className="font-bold text-positive">{formatRupees(b.paidAmount)}</div>
-                      <div className="text-ink-muted">{formatBillingMonthLabel(b.billingMonth)}</div>
+                      <div className="font-extrabold text-positive">{formatRupees(b.paidAmount)}</div>
+                      <div className="text-xs sm:text-sm text-ink-muted">{formatBillingMonthLabel(b.billingMonth)}</div>
                     </div>
                   </div>
                 ))}

@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   limit,
@@ -7,6 +8,7 @@ import {
   query,
   runTransaction,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
@@ -38,6 +40,14 @@ import {
   buildPaymentJournal,
   isPeriodLocked,
 } from '../utils/accounting';
+import {
+  sanitizeBillForInitialCreate,
+  sanitizeConsumerForImport,
+  sanitizeJournalForImport,
+  sanitizePendingAdjustmentForImport,
+  sanitizeReadingForImport,
+  type WaterBackupPayload,
+} from '../utils/backup';
 import {
   DEFAULT_TESTING_EMAILS_STRING,
   TESTING_CONSUMER_EMAILS,
@@ -301,7 +311,7 @@ export async function createConsumer(params: {
       ? Math.round(params.initialReading * 100) / 100
       : undefined;
   const cleanEmail =
-    params.email !== undefined ? formatConsumerEmailString(params.email).slice(0, 240) : undefined;
+    formatConsumerEmailString(params.email).slice(0, 240) || DEFAULT_TESTING_EMAILS_STRING;
   const record: ConsumerRecord = stripUndefined({
     id,
     consumerCode: params.consumerCode.trim(),
@@ -671,9 +681,23 @@ export async function generateReadingAndBillAtomic(params: {
     createdAt: nowIso,
   });
 
+  let diagPath = `bills/${billId} [gen:init]`;
+  let txResult: AtomicBillResult;
+  const cleanReading = stripUndefined(readingRecord as unknown as Record<string, unknown>);
+  const cleanBill = stripUndefined(billRecord as unknown as Record<string, unknown>);
+  let wroteOrphanReading = false;
+  let wroteOrphanJournal = false;
   try {
-    return await runTransaction(db, async (tx) => {
-      const existingBillSnap = await tx.get(billRef);
+    txResult = await runTransaction(db, async (tx) => {
+      const consumerRef = doc(db, 'consumers', params.consumer.id);
+      const journalRef = doc(db, 'journalEntries', journal.id);
+      const [existingBillSnap, consumerSnap, existingReadingSnap, existingJournalSnap] = await Promise.all([
+        tx.get(billRef),
+        tx.get(consumerRef),
+        tx.get(readingRef),
+        tx.get(journalRef),
+      ]);
+
       if (existingBillSnap.exists()) {
         return {
           status: 'ALREADY_GENERATED' as const,
@@ -682,11 +706,18 @@ export async function generateReadingAndBillAtomic(params: {
         };
       }
 
-      // Atomic 1-to-1 writes: reading + bill + balanced journal (current charge only) + append-only audit log
-      tx.set(readingRef, stripUndefined(readingRecord as unknown as Record<string, unknown>));
-      tx.set(billRef, stripUndefined(billRecord as unknown as Record<string, unknown>));
-      tx.set(doc(db, 'journalEntries', journal.id), journal);
-      tx.set(doc(db, 'auditLogs', audit.id), audit);
+      if (!consumerSnap.exists()) {
+        throw new Error(`उपभोक्ता (${params.consumer.id}) क्लाउड डेटाबेसमा फेला परेन। कृपया पृष्ठ रिफ्रेस गरेर पुनः प्रयास गर्नुहोस्।`);
+      }
+
+      wroteOrphanReading = existingReadingSnap.exists();
+      wroteOrphanJournal = existingJournalSnap.exists();
+
+      diagPath = `bills/${billId} [gen:pair,rk=${Object.keys(cleanReading).length},bk=${Object.keys(cleanBill).length},ward=${params.consumer.ward},u=${consumedUnits},est=${calc.estimatedAmount},orphanR=${wroteOrphanReading},orphanJ=${wroteOrphanJournal}]`;
+
+      // Strict atomic 1-to-1 pair: reading + bill
+      tx.set(readingRef, cleanReading);
+      tx.set(billRef, cleanBill);
 
       return {
         status: 'CREATED' as const,
@@ -695,9 +726,140 @@ export async function generateReadingAndBillAtomic(params: {
         reading: readingRecord,
       };
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `bills/${billId}`);
+  } catch (txError) {
+    // Fallback: try exact same atomic 1-to-1 pair via writeBatch (matches loadExplicitSeedSamples)
+    const txErrMsg = txError instanceof Error ? txError.message : String(txError);
+    if (txErrMsg.toLowerCase().includes('permission') || txErrMsg.toLowerCase().includes('insufficient')) {
+      try {
+        const pairBatch = writeBatch(db);
+        pairBatch.set(readingRef, cleanReading);
+        pairBatch.set(billRef, cleanBill);
+        await pairBatch.commit();
+        txResult = {
+          status: 'CREATED',
+          message: `बिल ${billId} सफलतापूर्वक जारी भयो।`,
+          bill: billRecord,
+          reading: readingRecord,
+        };
+      } catch (batchError) {
+        // Fallback 2: commit meterReading first so bills rule checks exists()/get() instead of existsAfter()/getAfter()
+        let readingCommitted = false;
+        try {
+          if (!wroteOrphanReading) {
+            await setDoc(readingRef, cleanReading);
+            readingCommitted = true;
+          }
+          await setDoc(billRef, cleanBill);
+          txResult = {
+            status: 'CREATED',
+            message: `बिल ${billId} सफलतापूर्वक जारी भयो।`,
+            bill: billRecord,
+            reading: readingRecord,
+          };
+        } catch (seqError) {
+          let readBackInfo = 'skipped';
+          try {
+            const rbSnap = await getDoc(readingRef);
+            if (!rbSnap.exists()) {
+              readBackInfo = 'missing';
+            } else {
+              const rd = rbSnap.data() as Record<string, unknown>;
+              readBackInfo = `ok(cidEq=${rd.consumerId === cleanBill.consumerId},bmEq=${rd.billingMonth === cleanBill.billingMonth},uEq=${rd.consumedUnits === cleanBill.consumedUnits},wEq=${rd.ward === cleanBill.ward},lbEq=${rd.linkedBillNo === billId})`;
+            }
+          } catch (rbErr) {
+            readBackInfo = `err(${rbErr instanceof Error ? rbErr.message : String(rbErr)})`;
+          }
+
+          // Roll back newly created reading so no orphan meterReading remains
+          if (readingCommitted) {
+            try {
+              await deleteDoc(readingRef);
+            } catch {
+              // Keep rollback best-effort
+            }
+          }
+          const b = cleanBill as Record<string, unknown>;
+          const requiredKeys = [
+            'billId', 'billNo', 'linkedReadingId', 'readingId', 'consumerId', 'consumerName',
+            'meterNumber', 'ward', 'address', 'billingMonth', 'billingYear', 'billingMonthNum',
+            'issueDate', 'dueDate', 'previousReading', 'currentReading', 'consumedUnits',
+            'minCharge', 'extraUnits', 'extraCharge', 'arrears', 'arrearsUnits', 'discount',
+            'estimatedAmount', 'totalPayable', 'paidAmount', 'status', 'printCount',
+            'isLocked', 'isSeed', 'isVoided', 'createdByUid', 'createdAt',
+          ];
+          const allowedKeys = new Set([
+            ...requiredKeys,
+            'settledAmount', 'settledByBillId', 'settledAt', 'paymentDate', 'paidAt', 'paymentMethod', 'receiptNo',
+            'billEmailStatus', 'billEmailSentAt', 'billEmailSentTo', 'billEmailMessageId', 'billEmailError',
+            'receiptEmailStatus', 'receiptEmailSentAt', 'receiptEmailSentTo', 'receiptEmailMessageId', 'receiptEmailError',
+          ]);
+          const missingKeys = requiredKeys.filter((k) => !(k in b));
+          const extraKeys = Object.keys(b).filter((k) => !allowedKeys.has(k));
+          const ruleFails: string[] = [];
+          if (missingKeys.length > 0) ruleFails.push(`missing=${missingKeys.join('|')}`);
+          if (extraKeys.length > 0) ruleFails.push(`extra=${extraKeys.join('|')}`);
+          if (!isValidRuleId(billId)) ruleFails.push('badBillId');
+          if (!isValidRuleId(b.linkedReadingId)) ruleFails.push('badLinkedReadingId');
+          if (!isValidRuleId(b.consumerId)) ruleFails.push('badConsumerId');
+          if (!isValidRuleId(b.createdByUid)) ruleFails.push('badCreatedByUid');
+          if (b.readingId !== b.linkedReadingId) ruleFails.push('ridMismatch');
+          if (b.billId !== billId) ruleFails.push('bidMismatch');
+          if (billId !== `${String(b.consumerId)}_${String(b.billingYear)}_${String(b.billingMonthNum)}`) ruleFails.push('idFmt');
+          if (b.billingMonth !== `${String(b.billingYear)}-${String(b.billingMonthNum)}`) ruleFails.push('bmFmt');
+          if (b.minCharge !== 150) ruleFails.push(`min=${String(b.minCharge)}`);
+          if (typeof b.estimatedAmount !== 'number' || typeof b.minCharge !== 'number' || typeof b.extraCharge !== 'number' || Math.abs(b.estimatedAmount - (b.minCharge + b.extraCharge)) >= 0.01) ruleFails.push('estMath');
+          if (b.status !== 'बाँकी') ruleFails.push(`status=${String(b.status)}`);
+          if (b.paidAmount !== 0) ruleFails.push(`paid=${String(b.paidAmount)}`);
+          if (b.isLocked !== true) ruleFails.push(`lck=${String(b.isLocked)}`);
+          if (typeof b.createdAt !== 'string' || b.createdAt.length < 8 || b.createdAt.length > 40) ruleFails.push('createdAt');
+          if (typeof b.issueDate !== 'string' || b.issueDate.length < 8 || b.issueDate.length > 40) ruleFails.push('issueDate');
+          if (typeof b.dueDate !== 'string' || b.dueDate.length < 8 || b.dueDate.length > 40) ruleFails.push('dueDate');
+
+          const billDiag = [
+            `rc=${readingCommitted}`,
+            `rb=${readBackInfo}`,
+            `fails=${ruleFails.length ? ruleFails.join(';') : 'NONE'}`,
+            `bk=${Object.keys(b).length}`,
+            `est=${JSON.stringify(b.estimatedAmount)}`,
+            `tp=${JSON.stringify(b.totalPayable)}`,
+            `by=${JSON.stringify(b.billingYear)}`,
+            `bmn=${JSON.stringify(b.billingMonthNum)}`,
+            `cat=${typeof b.createdAt === 'string' ? b.createdAt.length : -1}`,
+            `iss=${JSON.stringify(b.issueDate)}`,
+          ].join(',');
+          const seqMsg = seqError instanceof Error ? seqError.message : String(seqError);
+          handleFirestoreError(
+            batchError,
+            OperationType.WRITE,
+            `${diagPath} [tx+batch+seq failed: ${seqMsg}] {${billDiag}}`,
+          );
+        }
+      }
+    } else {
+      handleFirestoreError(txError, OperationType.WRITE, diagPath);
+    }
   }
+
+  if (txResult.status === 'CREATED') {
+    const journalRef = doc(db, 'journalEntries', journal.id);
+    try {
+      await setDoc(journalRef, journal);
+    } catch (journalError) {
+      handleFirestoreError(
+        journalError,
+        OperationType.CREATE,
+        `journalEntries/${journal.id} [orphanJ=${wroteOrphanJournal}]`,
+      );
+    }
+
+    try {
+      await setDoc(doc(db, 'auditLogs', audit.id), audit);
+    } catch (auditError) {
+      handleFirestoreError(auditError, OperationType.CREATE, `auditLogs/${audit.id}`);
+    }
+  }
+
+  return txResult;
 }
 
 function isValidRuleId(val: unknown): boolean {
@@ -1629,6 +1791,282 @@ export async function resetAllWaterBills(params: {
       deletedJournals: billJournals.length,
       preservedConsumers: params.consumers.length,
     };
+  } catch (error) {
+    handleFirestoreError(error, currentOp, currentPath);
+  }
+}
+
+// ===============================================================
+// Safe Idempotent Offline JSON Backup Import (Skip Existing, Never Delete)
+// ===============================================================
+export interface BackupImportResult {
+  consumersCreated: number;
+  consumersSkipped: number;
+  readingsCreated: number;
+  readingsSkipped: number;
+  billsCreated: number;
+  billsSettled: number;
+  billsVoided: number;
+  billsSkipped: number;
+  journalsCreated: number;
+  journalsSkipped: number;
+  adjustmentsCreated: number;
+  adjustmentsSkipped: number;
+  settingsUpdated: boolean;
+  warnings: string[];
+}
+
+export async function importBackupDataToFirestore(params: {
+  payload: WaterBackupPayload;
+  includeSettings: boolean;
+  actorUid: string;
+  actorEmail: string;
+  onProgress?: (label: string, done: number, total: number) => void;
+}): Promise<BackupImportResult> {
+  const nowIso = new Date().toISOString();
+  const { payload, includeSettings, actorUid, actorEmail, onProgress } = params;
+  const warnings: string[] = [];
+
+  const result: BackupImportResult = {
+    consumersCreated: 0,
+    consumersSkipped: 0,
+    readingsCreated: 0,
+    readingsSkipped: 0,
+    billsCreated: 0,
+    billsSettled: 0,
+    billsVoided: 0,
+    billsSkipped: 0,
+    journalsCreated: 0,
+    journalsSkipped: 0,
+    adjustmentsCreated: 0,
+    adjustmentsSkipped: 0,
+    settingsUpdated: false,
+    warnings,
+  };
+
+  const totalSteps =
+    payload.consumers.length +
+    payload.readings.length +
+    payload.bills.length +
+    payload.journals.length +
+    payload.adjustments.length +
+    (includeSettings && payload.settings ? 1 : 0);
+  let doneSteps = 0;
+
+  let currentOp: OperationType = OperationType.WRITE;
+  let currentPath = 'backup_import';
+
+  const tick = (label: string) => {
+    doneSteps += 1;
+    onProgress?.(label, Math.min(doneSteps, Math.max(1, totalSteps)), Math.max(1, totalSteps));
+  };
+
+  try {
+    // 1. Consumers (skip existing IDs)
+    for (const consumer of payload.consumers) {
+      currentOp = OperationType.GET;
+      currentPath = `consumers/${consumer.id}`;
+      const ref = doc(db, 'consumers', consumer.id);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        result.consumersSkipped += 1;
+      } else {
+        currentOp = OperationType.CREATE;
+        await setDoc(ref, sanitizeConsumerForImport(consumer, actorUid, nowIso));
+        result.consumersCreated += 1;
+      }
+      tick('उपभोक्ता अभिलेख पुनर्स्थापना हुँदैछ...');
+    }
+
+    // 2. Meter Readings (committed before bills so linkedReadingMatchesBill uses exists()/get())
+    for (const reading of payload.readings) {
+      currentOp = OperationType.GET;
+      currentPath = `meterReadings/${reading.readingId}`;
+      const ref = doc(db, 'meterReadings', reading.readingId);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        result.readingsSkipped += 1;
+      } else {
+        currentOp = OperationType.CREATE;
+        await setDoc(ref, sanitizeReadingForImport(reading, actorUid, nowIso));
+        result.readingsCreated += 1;
+      }
+      tick('मिटर रिडिङ पुनर्स्थापना हुँदैछ...');
+    }
+
+    // 3. Bills — Phase A: create missing bills as 'बाँकी' (paidAmount: 0, isVoided: false)
+    const newlyCreatedBills: BillRecord[] = [];
+    for (const bill of payload.bills) {
+      currentOp = OperationType.GET;
+      currentPath = `bills/${bill.billId}`;
+      const ref = doc(db, 'bills', bill.billId);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        result.billsSkipped += 1;
+      } else {
+        currentOp = OperationType.CREATE;
+        await setDoc(ref, sanitizeBillForInitialCreate(bill, actorUid, nowIso));
+        result.billsCreated += 1;
+        newlyCreatedBills.push(bill);
+      }
+      tick('महसुल बिल पुनर्स्थापना हुँदैछ...');
+    }
+
+    // Phase B: settle direct paid bills (preserving exact raw paidAmount)
+    const directPaidBills = newlyCreatedBills.filter(
+      (b) => b.status === 'बुझाइएको' && !b.isVoided && !b.settledByBillId,
+    );
+    for (const bill of directPaidBills) {
+      const ref = doc(db, 'bills', bill.billId);
+      const rawPaid = typeof bill.paidAmount === 'number' && bill.paidAmount >= 0 ? bill.paidAmount : 0;
+      const paymentDate =
+        typeof bill.paymentDate === 'string' && bill.paymentDate.length >= 8
+          ? bill.paymentDate.slice(0, 20)
+          : bill.issueDate.slice(0, 20);
+      const paidAt =
+        typeof bill.paidAt === 'string' && bill.paidAt.length >= 10
+          ? bill.paidAt.slice(0, 40)
+          : (bill.createdAt || nowIso).slice(0, 40);
+      const patch = stripUndefined({
+        status: 'बुझाइएको',
+        paidAmount: rawPaid,
+        settledAmount: rawPaid,
+        paymentDate,
+        paidAt,
+        paymentMethod: bill.paymentMethod ? String(bill.paymentMethod).slice(0, 40) : undefined,
+        receiptNo: bill.receiptNo ? String(bill.receiptNo).slice(0, 64) : undefined,
+      });
+      currentOp = OperationType.UPDATE;
+      currentPath = `bills/${bill.billId} (payment)`;
+      await updateDoc(ref, patch);
+      result.billsSettled += 1;
+    }
+
+    // Phase C: apply FIFO prior-bill settlements (oldest -> newest after parent bills are paid)
+    const fifoBills = newlyCreatedBills
+      .filter((b) => b.status === 'बुझाइएको' && !b.isVoided && Boolean(b.settledByBillId))
+      .sort((a, b) => a.billingMonth.localeCompare(b.billingMonth));
+    for (const bill of fifoBills) {
+      const ref = doc(db, 'bills', bill.billId);
+      const paymentDate =
+        typeof bill.paymentDate === 'string' && bill.paymentDate.length >= 8
+          ? bill.paymentDate.slice(0, 20)
+          : bill.issueDate.slice(0, 20);
+      const paidAt =
+        typeof bill.paidAt === 'string' && bill.paidAt.length >= 10
+          ? bill.paidAt.slice(0, 40)
+          : (bill.createdAt || nowIso).slice(0, 40);
+      const settledAt =
+        typeof bill.settledAt === 'string' && bill.settledAt.length >= 10
+          ? bill.settledAt.slice(0, 40)
+          : paidAt;
+      try {
+        currentOp = OperationType.UPDATE;
+        currentPath = `bills/${bill.billId} (fifo)`;
+        await updateDoc(
+          ref,
+          stripUndefined({
+            status: 'बुझाइएको',
+            settledByBillId: bill.settledByBillId,
+            settledAt,
+            paymentDate,
+            paidAt,
+            paymentMethod: bill.paymentMethod ? String(bill.paymentMethod).slice(0, 40) : undefined,
+            receiptNo: bill.receiptNo ? String(bill.receiptNo).slice(0, 64) : undefined,
+          }),
+        );
+        result.billsSettled += 1;
+      } catch {
+        warnings.push(`बिल ${bill.billId}: FIFO मिलान (${bill.settledByBillId}) लागू गर्न सकिएन — बाँकी अवस्थामा राखियो।`);
+      }
+    }
+
+    // Phase D: apply voided state ('रद्द') for originally voided bills
+    const voidedBills = newlyCreatedBills.filter((b) => b.isVoided || b.status === 'रद्द');
+    for (const bill of voidedBills) {
+      currentOp = OperationType.UPDATE;
+      currentPath = `bills/${bill.billId} (void)`;
+      await updateDoc(doc(db, 'bills', bill.billId), {
+        status: 'रद्द',
+        isVoided: true,
+      });
+      result.billsVoided += 1;
+    }
+
+    // 4. Balanced Journal Entries (skip existing)
+    for (const journal of payload.journals) {
+      currentOp = OperationType.GET;
+      currentPath = `journalEntries/${journal.id}`;
+      const ref = doc(db, 'journalEntries', journal.id);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        result.journalsSkipped += 1;
+      } else {
+        currentOp = OperationType.CREATE;
+        await setDoc(ref, sanitizeJournalForImport(journal, actorUid, nowIso));
+        result.journalsCreated += 1;
+      }
+      tick('लेखा जर्नल पुनर्स्थापना हुँदैछ...');
+    }
+
+    // 5. Adjustments (PENDING_ADMIN only to uphold Maker-Checker rule)
+    for (const adj of payload.adjustments) {
+      if (adj.status !== 'PENDING_ADMIN') {
+        result.adjustmentsSkipped += 1;
+        tick('समायोजन जाँच हुँदैछ...');
+        continue;
+      }
+      currentOp = OperationType.GET;
+      currentPath = `billAdjustments/${adj.id}`;
+      const ref = doc(db, 'billAdjustments', adj.id);
+      const snap = await getDoc(ref);
+      if (snap.exists()) {
+        result.adjustmentsSkipped += 1;
+      } else {
+        const billSnap = await getDoc(doc(db, 'bills', adj.billId));
+        if (!billSnap.exists()) {
+          result.adjustmentsSkipped += 1;
+          warnings.push(`समायोजन ${adj.id}: सम्बन्धित बिल (${adj.billId}) फेला परेन।`);
+        } else {
+          currentOp = OperationType.CREATE;
+          await setDoc(ref, sanitizePendingAdjustmentForImport(adj, actorUid, actorEmail, nowIso));
+          result.adjustmentsCreated += 1;
+        }
+      }
+      tick('समायोजन जाँच हुँदैछ...');
+    }
+
+    // 6. Optional Organization Settings update
+    if (includeSettings && payload.settings) {
+      currentOp = OperationType.UPDATE;
+      currentPath = 'settings/main';
+      await setDoc(doc(db, 'settings', 'main'), {
+        organizationName: payload.settings.organizationName,
+        address: payload.settings.address,
+        fiscalYear: payload.settings.fiscalYear,
+        lockedMonths: payload.settings.lockedMonths,
+        updatedAt: nowIso,
+        updatedByUid: actorUid,
+      });
+      result.settingsUpdated = true;
+      tick('संस्था सेटिङ अद्यावधिक हुँदैछ...');
+    }
+
+    // 7. Append-only audit log
+    const audit = makeAuditLog({
+      action: 'BACKUP_IMPORTED',
+      entityType: 'system',
+      entityId: 'offline_json_backup',
+      summary: `अफलाइन JSON इम्पोर्ट: ग्राहक +${result.consumersCreated}, रिडिङ +${result.readingsCreated}, बिल +${result.billsCreated} (भुक्तानी ${result.billsSettled}, रद्द ${result.billsVoided}), जर्नल +${result.journalsCreated}, समायोजन +${result.adjustmentsCreated}`,
+      actorUid,
+      actorEmail,
+      createdAt: nowIso,
+    });
+    currentOp = OperationType.CREATE;
+    currentPath = `auditLogs/${audit.id}`;
+    await setDoc(doc(db, 'auditLogs', audit.id), audit);
+
+    return result;
   } catch (error) {
     handleFirestoreError(error, currentOp, currentPath);
   }

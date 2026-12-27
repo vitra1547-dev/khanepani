@@ -1254,3 +1254,57 @@ export function csvEscape(value: string | number | null | undefined): string {
 export function getTodayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+export interface TenderChangeBreakdown {
+  payableAmount: number;
+  tenderedAmount: number;
+  changeReturnAmount: number;
+  remainingDueAmount: number;
+  isSufficient: boolean;
+}
+
+export function computeTenderChangeBreakdown(
+  payableAmount: number,
+  rawTendered: number,
+): TenderChangeBreakdown {
+  const payable = Number.isFinite(payableAmount) ? Math.max(0, Math.round(payableAmount * 100) / 100) : 0;
+  const tendered =
+    Number.isFinite(rawTendered) && rawTendered >= 0 ? Math.round(rawTendered * 100) / 100 : 0;
+  const changeReturnAmount =
+    tendered >= payable ? Math.round((tendered - payable) * 100) / 100 : 0;
+  const remainingDueAmount =
+    tendered < payable ? Math.round((payable - tendered) * 100) / 100 : 0;
+
+  return {
+    payableAmount: payable,
+    tenderedAmount: tendered,
+    changeReturnAmount,
+    remainingDueAmount,
+    isSufficient: tendered >= payable,
+  };
+}
+
+export function buildQuickAmountOptions(payableAmount: number): number[] {
+  const payable = Number.isFinite(payableAmount) ? Math.max(0, Math.round(payableAmount * 100) / 100) : 0;
+  if (payable <= 0) return [];
+  const standardNotes = [150, 200, 300, 500, 1000, 1500, 2000, 5000];
+  const higher = standardNotes.filter((n) => n > payable).slice(0, 3);
+  return Array.from(new Set([payable, ...higher])).sort((a, b) => a - b);
+}
+
+export function getConsumerPayableBills(
+  allBills: BillRecord[],
+  consumerId: string,
+): BillRecord[] {
+  return allBills
+    .filter(
+      (b) =>
+        b.consumerId === consumerId &&
+        !b.isVoided &&
+        b.status === 'बाँकी' &&
+        !b.settledByBillId &&
+        !findSettlingParentBill(b, allBills),
+    )
+    .sort((a, b) => b.billingMonth.localeCompare(a.billingMonth));
+}
+

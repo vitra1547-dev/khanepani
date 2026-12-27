@@ -1,5 +1,10 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  browserLocalPersistence,
+  getAuth,
+  setPersistence,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -10,6 +15,7 @@ export const BOOTSTRAP_ADMIN_EMAILS = [
   COMMITTEE_GMAIL_EMAIL,
 ] as const;
 export const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.send'] as const;
+export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
 
 export function isBootstrapAdminEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -20,6 +26,8 @@ export function isBootstrapAdminEmail(email?: string | null): boolean {
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const gmailSenderApp =
   getApps().find((a) => a.name === 'gmailSender') ?? initializeApp(firebaseConfig, 'gmailSender');
+const driveStorageApp =
+  getApps().find((a) => a.name === 'driveStorage') ?? initializeApp(firebaseConfig, 'driveStorage');
 
 // Always bind explicitly to the provisioned Firestore database ID
 const firestoreDatabaseId =
@@ -28,6 +36,14 @@ const firestoreDatabaseId =
 export const db = getFirestore(app, firestoreDatabaseId);
 export const auth = getAuth(app);
 export const gmailAuth = getAuth(gmailSenderApp);
+export const driveAuth = getAuth(driveStorageApp);
+
+// Keep Firebase account identity persisted locally across reloads/restarts
+for (const instance of [auth, gmailAuth, driveAuth]) {
+  void setPersistence(instance, browserLocalPersistence).catch(() => {
+    // Fallback gracefully in restricted browsing environments
+  });
+}
 
 // Main app login uses standard Firebase Google Sign-In only (avoids restricted-scope OAuth block on login)
 export const googleProvider = new GoogleAuthProvider();
@@ -37,27 +53,77 @@ export const gmailProvider = new GoogleAuthProvider();
 for (const scope of GMAIL_SCOPES) {
   gmailProvider.addScope(scope);
 }
+// Use login_hint without forcing re-consent so previously authorized accounts renew smoothly
 gmailProvider.setCustomParameters({
-  prompt: 'select_account consent',
   login_hint: COMMITTEE_GMAIL_EMAIL,
 });
 
-// Strict in-memory only OAuth access token cache (never stored in localStorage/sessionStorage)
+export const driveProvider = new GoogleAuthProvider();
+for (const scope of DRIVE_SCOPES) {
+  driveProvider.addScope(scope);
+}
+
+// Strict in-memory only OAuth access token caches (never stored in localStorage/sessionStorage)
+const ACCESS_TOKEN_TTL_MS = 55 * 60 * 1000;
 let cachedGmailAccessToken: string | null = null;
 let cachedGmailEmail: string | null = null;
+let cachedGmailExpiresAt = 0;
+let cachedDriveAccessToken: string | null = null;
+let cachedDriveEmail: string | null = null;
+let cachedDriveExpiresAt = 0;
 
 export function setCachedGmailSession(email: string | null, accessToken: string | null): void {
   cachedGmailEmail = email;
   cachedGmailAccessToken = accessToken;
+  cachedGmailExpiresAt = accessToken ? Date.now() + ACCESS_TOKEN_TTL_MS : 0;
 }
 
-export function getCachedGmailSession(): { email: string | null; accessToken: string | null } {
-  return { email: cachedGmailEmail, accessToken: cachedGmailAccessToken };
+export function getCachedGmailSession(): {
+  email: string | null;
+  accessToken: string | null;
+  expiresAt: number;
+  isExpired: boolean;
+} {
+  const isExpired = Boolean(cachedGmailAccessToken && cachedGmailExpiresAt > 0 && Date.now() >= cachedGmailExpiresAt);
+  return {
+    email: cachedGmailEmail,
+    accessToken: isExpired ? null : cachedGmailAccessToken,
+    expiresAt: cachedGmailExpiresAt,
+    isExpired,
+  };
 }
 
 export function clearCachedGmailSession(): void {
   cachedGmailEmail = null;
   cachedGmailAccessToken = null;
+  cachedGmailExpiresAt = 0;
+}
+
+export function setCachedDriveSession(email: string | null, accessToken: string | null): void {
+  cachedDriveEmail = email;
+  cachedDriveAccessToken = accessToken;
+  cachedDriveExpiresAt = accessToken ? Date.now() + ACCESS_TOKEN_TTL_MS : 0;
+}
+
+export function getCachedDriveSession(): {
+  email: string | null;
+  accessToken: string | null;
+  expiresAt: number;
+  isExpired: boolean;
+} {
+  const isExpired = Boolean(cachedDriveAccessToken && cachedDriveExpiresAt > 0 && Date.now() >= cachedDriveExpiresAt);
+  return {
+    email: cachedDriveEmail,
+    accessToken: isExpired ? null : cachedDriveAccessToken,
+    expiresAt: cachedDriveExpiresAt,
+    isExpired,
+  };
+}
+
+export function clearCachedDriveSession(): void {
+  cachedDriveEmail = null;
+  cachedDriveAccessToken = null;
+  cachedDriveExpiresAt = 0;
 }
 
 export enum OperationType {

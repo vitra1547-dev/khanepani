@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Lock, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type { BillRecord, PaymentMethod } from '../types/water';
 import {
   computeEffectiveBillTotals,
@@ -21,11 +21,31 @@ interface PaymentModalProps {
 const METHODS: PaymentMethod[] = ['नगद', 'बैंक', 'ई-सेवा', 'खल्ती', 'QR'];
 
 export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPaid }) => {
-  const { bills, adjustments, consumers, isGmailConnected, gmailConnectedEmail, payBill, notify } = useWater();
+  const {
+    bills,
+    adjustments,
+    consumers,
+    isGmailConnected,
+    gmailConnectedEmail,
+    gmailRememberedEmail,
+    connectGmail,
+    payBill,
+    notify,
+  } = useWater();
   const [paymentDate, setPaymentDate] = useState<string>(getTodayIsoDate());
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('नगद');
   const [confirmStep, setConfirmStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [gmailConnectBusy, setGmailConnectBusy] = useState(false);
+
+  const handleActivateGmail = async () => {
+    setGmailConnectBusy(true);
+    try {
+      await connectGmail();
+    } finally {
+      setGmailConnectBusy(false);
+    }
+  };
 
   const consumerEmail = useMemo(
     () => consumers.find((c) => c.id === bill.consumerId)?.email || 'दर्ता छैन',
@@ -37,6 +57,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isGmailConnected) {
+      notify(
+        'error',
+        'बिल भुक्तानी गर्न अनिवार्य रूपमा स्वचालित Gmail सेवा सक्रिय हुनुपर्छ। कृपया पहिले Gmail सक्रिय गर्नुहोस्।',
+      );
+      return;
+    }
     if (isLockedPaid) {
       notify(
         'error',
@@ -75,112 +102,153 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+      className="fixed inset-0 z-50 bg-canvas flex flex-col overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="payment-modal-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface-elevated shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-line bg-surface px-5 py-3.5">
-          <h3 id="payment-modal-title" className="text-sm font-bold text-ink">
-            {confirmStep ? 'अन्तिम भुक्तानी कन्फर्मेसन' : 'बिल भुक्तानी दर्ता (Single Payment Lock)'}
-          </h3>
-          <button
-            type="button"
-            disabled={submitting}
-            aria-label="बन्द गर्नुहोस्"
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-muted hover:bg-secondary disabled:opacity-40"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+      {/* Full-Screen Top Bar */}
+      <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface-elevated/95 backdrop-blur px-4 sm:px-8 h-14 sm:h-16">
+        <h3 id="payment-modal-title" className="text-base sm:text-xl font-bold text-ink truncate">
+          {confirmStep ? 'अन्तिम भुक्तानी कन्फर्मेसन' : 'बिल भुक्तानी दर्ता (Single Payment Lock)'}
+        </h3>
+        <button
+          type="button"
+          disabled={submitting}
+          aria-label="बन्द गर्नुहोस्"
+          onClick={onClose}
+          className="min-h-[42px] inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-1.5 text-sm font-bold text-ink hover:bg-secondary disabled:opacity-40 whitespace-nowrap shrink-0"
+        >
+          <X className="h-4 w-4 shrink-0" />
+          बन्द गर्नुहोस्
+        </button>
+      </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+      {/* Full-Width Spacious Form */}
+      <form
+        onSubmit={handleSubmit}
+        className="flex-1 w-full max-w-none px-4 sm:px-8 lg:px-12 py-5 sm:py-7 flex flex-col justify-between gap-6"
+      >
+        <div className="space-y-5">
+          {!isLockedPaid && !isGmailConnected && (
+            <div
+              role="alert"
+              className="rounded-2xl border-2 border-danger/45 bg-danger/10 p-4 sm:p-5 text-sm sm:text-base space-y-3"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="h-5 w-5 text-danger shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-danger">
+                    स्वचालित Gmail सेवा सक्रिय नभईकन भुक्तानी दर्ता गर्न मिल्दैन।
+                  </p>
+                  <p className="mt-1 text-xs sm:text-sm text-ink">
+                    {gmailRememberedEmail
+                      ? `समितिको खाता (${gmailRememberedEmail}) १-क्लिकमा सक्रिय गरी रसिद इमेल सुनिश्चित गर्नुहोस्।`
+                      : 'अगाडि बढ्न पहिले समितिको Gmail खाता जडान गर्नुहोस्।'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={gmailConnectBusy}
+                onClick={handleActivateGmail}
+                className="min-h-[46px] inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-ink hover:opacity-90 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${gmailConnectBusy ? 'animate-spin' : ''}`} />
+                {gmailConnectBusy
+                  ? 'सक्रिय हुँदै...'
+                  : gmailRememberedEmail
+                    ? '१-क्लिक Gmail सक्रिय गर्नुहोस्'
+                    : 'Gmail जडान गर्नुहोस्'}
+              </button>
+            </div>
+          )}
+
           {confirmStep && !isLockedPaid && (
-            <div className="rounded-xl border border-caution/40 bg-caution/10 p-3 text-xs leading-relaxed text-ink">
-              <p className="font-semibold flex items-center gap-1.5">
-                <AlertCircle className="h-4 w-4 text-caution shrink-0" />
+            <div className="rounded-2xl border border-caution/40 bg-caution/10 p-4 sm:p-5 text-sm sm:text-base leading-relaxed text-ink">
+              <p className="font-bold flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-caution shrink-0" />
                 कृपया भुक्तानी पक्का गर्नुअघि तलको विवरण अन्तिम पटक जाँच गर्नुहोस्।
               </p>
-              <p className="mt-1 text-[11px] text-ink-muted">
-                {isGmailConnected
-                  ? `एकपटक दर्ता भएपछि Single Payment Lock लाग्नेछ र ${gmailConnectedEmail} बाट रसिद PDF स्वतः इमेल हुनेछ।`
-                  : 'एकपटक दर्ता भएपछि Single Payment Lock लाग्नेछ र सिधै परिवर्तन गर्न मिल्दैन।'}
+              <p className="mt-1.5 text-xs sm:text-sm text-ink-muted">
+                {`एकपटक दर्ता भएपछि Single Payment Lock लाग्नेछ र ${gmailConnectedEmail} बाट रसिद PDF स्वतः इमेल हुनेछ।`}
               </p>
             </div>
           )}
 
-          <div className="rounded-xl border border-line bg-surface p-3.5 text-xs space-y-1.5">
-            <div className="flex justify-between">
-              <span className="text-ink-muted">उपभोक्ता:</span>
-              <span className="font-bold text-ink">{bill.consumerName}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-ink-muted">बिल नं.:</span>
-              <span className="font-mono font-semibold text-ink">{bill.billId}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-ink-muted shrink-0">इमेल प्रापक:</span>
-              <span className="text-ink font-mono text-[11px] text-right truncate" title={consumerEmail}>
-                {consumerEmail}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-ink-muted">वडा / महिना:</span>
-              <span className="text-ink font-medium">
-                {formatWardLabel(bill.ward)} • {formatBillingMonthLabel(bill.billingMonth)}
-              </span>
-            </div>
-            {confirmStep && (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-ink-muted">भुक्तानी मिति:</span>
-                  <span className="font-semibold text-ink">{formatNepaliDate(paymentDate)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-ink-muted">भुक्तानी माध्यम:</span>
-                  <span className="font-bold text-primary">{paymentMethod}</span>
-                </div>
-              </>
-            )}
-            <div className="flex justify-between">
-              <span className="text-ink-muted">चालु शुल्क:</span>
-              <span className="tabular-nums text-ink">{formatRupees(eff.estimatedAmount)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-ink-muted">अघिल्लो बक्यौता:</span>
-              <span className="tabular-nums text-caution">{formatRupees(eff.arrears)}</span>
-            </div>
-            {eff.approvedCredit > 0 && (
-              <div className="flex justify-between">
-                <span className="text-ink-muted">स्वीकृत क्रेडिट नोट:</span>
-                <span className="tabular-nums text-positive">−{formatRupees(eff.approvedCredit)}</span>
+          <div className="rounded-2xl border border-line bg-surface-elevated p-4 sm:p-6 space-y-4 shadow-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-sm sm:text-base">
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium">उपभोक्ता:</span>
+                <span className="font-bold text-ink text-right">{bill.consumerName}</span>
               </div>
-            )}
-            {eff.approvedDebit > 0 && (
-              <div className="flex justify-between">
-                <span className="text-ink-muted">स्वीकृत डेबिट समायोजन:</span>
-                <span className="tabular-nums text-danger">+{formatRupees(eff.approvedDebit)}</span>
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium">बिल नं.:</span>
+                <span className="font-mono font-bold text-primary">{bill.billId}</span>
               </div>
-            )}
-            <div className="flex justify-between border-t border-line pt-2 text-sm font-bold">
-              <span className="text-ink">भुक्तानी हुने रकम (settledAmount):</span>
-              <span className="tabular-nums text-primary">{formatRupees(eff.effectivePayable)}</span>
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium shrink-0">इमेल प्रापक:</span>
+                <span className="text-ink font-mono text-xs sm:text-sm text-right truncate" title={consumerEmail}>
+                  {consumerEmail}
+                </span>
+              </div>
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium">वडा / महिना:</span>
+                <span className="text-ink font-bold">
+                  {formatWardLabel(bill.ward)} • {formatBillingMonthLabel(bill.billingMonth)}
+                </span>
+              </div>
+              {confirmStep && (
+                <>
+                  <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                    <span className="text-ink-muted font-medium">भुक्तानी मिति:</span>
+                    <span className="font-bold text-ink">{formatNepaliDate(paymentDate)}</span>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                    <span className="text-ink-muted font-medium">भुक्तानी माध्यम:</span>
+                    <span className="font-extrabold text-primary">{paymentMethod}</span>
+                  </div>
+                </>
+              )}
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium">चालु शुल्क:</span>
+                <span className="tabular-nums font-bold text-ink">{formatRupees(eff.estimatedAmount)}</span>
+              </div>
+              <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                <span className="text-ink-muted font-medium">अघिल्लो बक्यौता:</span>
+                <span className="tabular-nums font-bold text-caution">{formatRupees(eff.arrears)}</span>
+              </div>
+              {eff.approvedCredit > 0 && (
+                <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-ink-muted font-medium">स्वीकृत क्रेडिट नोट:</span>
+                  <span className="tabular-nums font-bold text-positive">−{formatRupees(eff.approvedCredit)}</span>
+                </div>
+              )}
+              {eff.approvedDebit > 0 && (
+                <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
+                  <span className="text-ink-muted font-medium">स्वीकृत डेबिट समायोजन:</span>
+                  <span className="tabular-nums font-bold text-danger">+{formatRupees(eff.approvedDebit)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border-2 border-primary bg-primary/5 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-base sm:text-xl font-extrabold text-ink">भुक्तानी हुने रकम (settledAmount):</span>
+              <span className="text-2xl sm:text-3xl font-extrabold tabular-nums text-primary">{formatRupees(eff.effectivePayable)}</span>
             </div>
           </div>
 
           {isLockedPaid ? (
-            <div className="flex items-center gap-2 rounded-lg border border-positive/30 bg-positive/10 p-3 text-xs font-semibold text-positive">
-              <Lock className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-positive/30 bg-positive/10 p-4 text-sm sm:text-base font-bold text-positive">
+              <Lock className="h-5 w-5 shrink-0" />
               {settledParent
                 ? `यो बिल अर्को बिल (${settledParent.billId}) को FIFO बक्यौता मिलानबाट पहिले नै फरछ्यौट भइसकेको छ।`
                 : 'यो बिल पहिले नै भुक्तानी/रद्द भइसकेको छ।'}
             </div>
           ) : !confirmStep ? (
-            <>
+            <div className="rounded-2xl border border-line bg-surface-elevated p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div>
-                <label htmlFor="payment-date-input" className="block text-xs font-semibold text-ink mb-1">
+                <label htmlFor="payment-date-input" className="block text-sm sm:text-base font-bold text-ink mb-2">
                   भुक्तानी मिति (अनिवार्य) *
                 </label>
                 <input
@@ -189,19 +257,19 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}
                   required
-                  className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                  className="w-full min-h-[52px] rounded-xl border border-line bg-surface px-4 py-2.5 text-base font-semibold text-ink focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <span className="block text-xs font-semibold text-ink mb-1.5">भुक्तानी माध्यम *</span>
-                <div className="grid grid-cols-3 gap-2">
+                <span className="block text-sm sm:text-base font-bold text-ink mb-2">भुक्तानी माध्यम *</span>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
                   {METHODS.map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => setPaymentMethod(m)}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
+                      className={`min-h-[52px] rounded-xl border-2 px-3 py-2.5 text-sm sm:text-base font-bold transition ${
                         paymentMethod === m
                           ? 'border-primary bg-primary text-primary-ink'
                           : 'border-line bg-surface text-ink-muted hover:text-ink'
@@ -212,46 +280,47 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
                   ))}
                 </div>
               </div>
-            </>
+            </div>
           ) : null}
+        </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-line">
-            {confirmStep && !isLockedPaid ? (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setConfirmStep(false)}
-                className="rounded-lg border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-secondary disabled:opacity-45"
-              >
-                सच्याउनुहोस् / पछाडि
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={onClose}
-                className="rounded-lg border border-line bg-surface px-4 py-2 text-xs font-medium text-ink"
-              >
-                रद्द गर्नुहोस्
-              </button>
-            )}
-            {!isLockedPaid && (
-              <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-positive px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {submitting
-                  ? 'दर्ता हुँदैछ...'
-                  : confirmStep
-                    ? 'हो, भुक्तानी पक्का गर्नुहोस्'
-                    : `${formatRupees(eff.effectivePayable)} भुक्तानी दर्ता`}
-              </button>
-            )}
-          </div>
-        </form>
-      </div>
+        <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 bg-surface-elevated/95 backdrop-blur border-t border-line sm:static sm:mx-0 sm:px-0 sm:py-0 sm:bg-transparent sm:border-t-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
+          {confirmStep && !isLockedPaid ? (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => setConfirmStep(false)}
+              className="min-h-[54px] sm:min-w-[200px] rounded-xl border border-line bg-surface px-5 py-3 text-base font-bold text-ink hover:bg-secondary disabled:opacity-45"
+            >
+              सच्याउनुहोस् / पछाडि
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="min-h-[54px] sm:min-w-[180px] rounded-xl border border-line bg-surface px-5 py-3 text-base font-bold text-ink hover:bg-secondary"
+            >
+              रद्द गर्नुहोस्
+            </button>
+          )}
+          {!isLockedPaid && (
+            <button
+              type="submit"
+              disabled={submitting || !isGmailConnected}
+              title={!isGmailConnected ? 'पहिले स्वचालित Gmail सेवा सक्रिय गर्नुहोस्' : undefined}
+              className="min-h-[56px] sm:min-w-[260px] inline-flex items-center justify-center gap-2 rounded-xl bg-positive px-6 py-3 text-base sm:text-lg font-extrabold text-white shadow-sm hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              {submitting
+                ? 'दर्ता हुँदैछ...'
+                : confirmStep
+                  ? 'हो, भुक्तानी पक्का गर्नुहोस्'
+                  : `${formatRupees(eff.effectivePayable)} भुक्तानी दर्ता`}
+            </button>
+          )}
+        </div>
+      </form>
     </div>
   );
 };

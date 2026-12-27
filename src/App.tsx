@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CheckCircle2,
   Droplets,
   FileSpreadsheet,
   Gauge,
@@ -10,7 +11,9 @@ import {
   Menu,
   Moon,
   ReceiptText,
+  RefreshCw,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   Sun,
   Users,
@@ -44,14 +47,14 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-canvas p-6">
-          <div className="max-w-md w-full rounded-2xl border border-danger/30 bg-surface-elevated p-6 text-center space-y-3">
-            <AlertTriangle className="h-10 w-10 text-danger mx-auto" />
-            <h1 className="text-lg font-bold text-ink">प्रणालीमा प्राविधिक त्रुटि आयो</h1>
-            <p className="text-xs text-ink-muted break-words">{this.state.errorMsg}</p>
+          <div className="max-w-xl w-full rounded-2xl border border-danger/30 bg-surface-elevated p-7 text-center space-y-4">
+            <AlertTriangle className="h-11 w-11 text-danger mx-auto" />
+            <h1 className="text-xl font-bold text-ink">प्रणालीमा प्राविधिक त्रुटि आयो</h1>
+            <p className="text-sm text-ink-muted break-words">{this.state.errorMsg}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-ink"
+              className="min-h-[46px] rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-primary-ink"
             >
               पृष्ठ रिफ्रेस गर्नुहोस्
             </button>
@@ -82,6 +85,10 @@ const AppShell: React.FC = () => {
     isOffline,
     hasAccess,
     role,
+    isStaff,
+    isGmailConnected,
+    gmailConnectedEmail,
+    connectGmail,
     authError,
     signInWithGoogle,
     signOutUser,
@@ -95,6 +102,32 @@ const AppShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [receiptBill, setReceiptBill] = useState<BillRecord | null>(null);
+  const [focusGmailBusy, setFocusGmailBusy] = useState(false);
+
+  const isFocusMode = activeTab === 'readings' || activeTab === 'bills';
+
+  const handleFocusConnectGmail = async () => {
+    setFocusGmailBusy(true);
+    try {
+      await connectGmail();
+    } finally {
+      setFocusGmailBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const handleGlobalNumberWheel = (ev: WheelEvent) => {
+      const active = document.activeElement;
+      if (active instanceof HTMLInputElement && active.type === 'number') {
+        active.blur();
+      }
+      if (ev.target instanceof HTMLInputElement && ev.target.type === 'number') {
+        ev.target.blur();
+      }
+    };
+    window.addEventListener('wheel', handleGlobalNumberWheel, { capture: true, passive: true });
+    return () => window.removeEventListener('wheel', handleGlobalNumberWheel, { capture: true });
+  }, []);
 
   if (!isAuthReady) {
     return (
@@ -110,32 +143,32 @@ const AppShell: React.FC = () => {
   // Cloud-First Google Sign-In Gate (Calm Water-Utility Palette)
   if (!user || !hasAccess) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
-        <div className="w-full max-w-md rounded-2xl border border-line bg-surface-elevated p-8 shadow-sm space-y-6">
+      <div className="min-h-screen flex items-center justify-center bg-canvas p-4 sm:p-6">
+        <div className="w-full max-w-xl rounded-2xl border border-line bg-surface-elevated p-6 sm:p-8 shadow-sm space-y-6">
           <div className="text-center space-y-3">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-ink shadow-xs">
-              <Droplets className="h-7 w-7" />
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-ink shadow-xs">
+              <Droplets className="h-8 w-8" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-ink leading-snug">
+              <h1 className="text-xl sm:text-2xl font-bold text-ink leading-snug">
                 {settings.organizationName || WATER_ORG_NAME}
               </h1>
-              <p className="mt-1 text-sm text-ink-muted">
+              <p className="mt-1 text-sm sm:text-base text-ink-muted">
                 {settings.address || WATER_ORG_ADDRESS}
               </p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-line bg-surface p-4 text-xs text-ink-muted space-y-1.5">
-            <p className="font-semibold text-ink flex items-center gap-1.5">
-              <ShieldCheck className="h-4 w-4 text-primary" />
+          <div className="rounded-xl border border-line bg-surface p-4 sm:p-5 text-sm text-ink-muted space-y-2 leading-relaxed">
+            <p className="font-bold text-ink flex items-center gap-2 text-base">
+              <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
               सुरक्षित क्लाउड-फर्स्ट खानेपानी बिलिङ प्रणाली
             </p>
             <p>वडा नं. १० र ११ • एकल दर (०–६ युनिट = रु. १५०, माथि रु. २५/युनिट) • अडिट-रेडी Double-Entry लेखा।</p>
           </div>
 
           {authError && (
-            <div className="rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs font-medium text-danger">
+            <div className="rounded-xl border border-danger/40 bg-danger/10 p-3.5 text-sm font-semibold text-danger">
               {authError}
             </div>
           )}
@@ -145,7 +178,7 @@ const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={signInWithGoogle}
-                className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-ink shadow-xs hover:opacity-90 transition flex items-center justify-center gap-2"
+                className="w-full min-h-[52px] rounded-xl bg-primary px-5 py-3 text-base font-bold text-primary-ink shadow-xs hover:opacity-90 transition flex items-center justify-center gap-2"
               >
                 Google खाताबाट लगइन गर्नुहोस्
               </button>
@@ -153,21 +186,21 @@ const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={signOutUser}
-                className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink hover:bg-secondary transition"
+                className="w-full min-h-[52px] rounded-xl border border-line bg-surface px-5 py-3 text-base font-semibold text-ink hover:bg-secondary transition"
               >
                 अर्को खाता प्रयोग गर्नुहोस् (लगआउट)
               </button>
             )}
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-line text-[11px] text-ink-muted">
+          <div className="flex items-center justify-between pt-3 border-t border-line text-xs sm:text-sm text-ink-muted">
             <span>आ.व. {settings.fiscalYear}</span>
             <button
               type="button"
               onClick={toggleTheme}
-              className="inline-flex items-center gap-1 hover:text-ink"
+              className="inline-flex items-center gap-1.5 font-medium hover:text-ink"
             >
-              {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+              {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               {theme === 'light' ? 'डार्क मोड' : 'लाइट मोड'}
             </button>
           </div>
@@ -177,127 +210,179 @@ const AppShell: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex bg-canvas text-ink overflow-x-hidden">
-      {/* Mobile Sidebar Overlay */}
-      {sidebarOpen && (
+    <>
+      <div className={`min-h-screen flex bg-canvas text-ink overflow-x-hidden ${receiptBill ? 'print:hidden' : ''}`}>
+      {/* Mobile Sidebar Overlay (hidden in Full-Screen Focus Mode) */}
+      {!isFocusMode && sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Sidebar Navigation */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-line bg-sidebar flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div className="p-4 border-b border-line flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-ink">
-              <Droplets className="h-5 w-5" />
+      {/* Sidebar Navigation (hidden in Full-Screen Focus Mode) */}
+      {!isFocusMode && (
+        <aside
+          className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-line bg-sidebar flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="p-4 border-b border-line flex items-start justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-ink">
+                <Droplets className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-extrabold text-ink leading-tight truncate">
+                  चुथाई सालबारी खानेपानी
+                </h1>
+                <p className="text-xs sm:text-sm text-ink-muted truncate">अर्जुनधारा १० र ११, झापा</p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h1 className="text-sm font-bold text-ink leading-tight truncate">
-                चुथाई सालबारी खानेपानी
-              </h1>
-              <p className="text-[11px] text-ink-muted truncate">अर्जुनधारा १० र ११, झापा</p>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden rounded-lg p-1.5 text-ink-muted"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden rounded p-1 text-ink-muted"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? 'bg-primary text-primary-ink shadow-xs'
-                    : 'text-ink-muted hover:bg-secondary hover:text-ink'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+          <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setSidebarOpen(false);
+                  }}
+                  className={`w-full min-h-[46px] flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-base font-semibold transition ${
+                    active
+                      ? 'bg-primary text-primary-ink shadow-xs'
+                      : 'text-ink-muted hover:bg-secondary hover:text-ink'
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div className="p-3 border-t border-line space-y-2 text-xs">
-          <div className="rounded-lg bg-surface-elevated border border-line p-2.5">
-            <div className="font-semibold text-ink truncate">{user.displayName || user.email}</div>
-            <div className="text-[10px] text-ink-muted flex items-center justify-between mt-0.5">
-              <span className="truncate">{user.email}</span>
-              <span className="ml-1 font-mono font-bold text-primary uppercase">{role}</span>
+          <div className="p-3.5 border-t border-line space-y-2.5 text-sm">
+            <div className="rounded-xl bg-surface-elevated border border-line p-3">
+              <div className="font-bold text-ink truncate">{user.displayName || user.email}</div>
+              <div className="text-xs text-ink-muted flex items-center justify-between gap-2 mt-1">
+                <span className="truncate">{user.email}</span>
+                <span className="font-mono font-bold text-primary uppercase shrink-0">{role}</span>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={signOutUser}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-elevated px-3.5 py-2 text-sm font-bold text-ink hover:bg-danger/10 hover:text-danger transition"
+            >
+              <LogOut className="h-4 w-4" />
+              लगआउट
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={signOutUser}
-            className="w-full flex items-center justify-center gap-2 rounded-lg border border-line bg-surface-elevated px-3 py-2 text-xs font-semibold text-ink hover:bg-danger/10 hover:text-danger transition"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            लगआउट
-          </button>
-        </div>
-      </aside>
+        </aside>
+      )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface-elevated/95 backdrop-blur px-4 py-3">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {isFocusMode ? (
+          <header className="sticky top-0 z-30 h-12 sm:h-14 flex items-center justify-between gap-3 border-b border-line bg-surface-elevated/95 backdrop-blur px-3 sm:px-6 no-print">
             <button
               type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden rounded-lg border border-line p-2 text-ink"
-              aria-label="मेनु खोल्नुहोस्"
+              onClick={() => setActiveTab('dashboard')}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3.5 py-1.5 text-sm font-bold text-ink hover:bg-secondary transition whitespace-nowrap shrink-0 min-h-[40px]"
             >
-              <Menu className="h-4 w-4" />
+              ← ड्यासबोर्ड
             </button>
-            <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-ink truncate">
-                {settings.organizationName || WATER_ORG_NAME}
-              </h2>
-              <p className="text-[11px] text-ink-muted truncate">
-                {settings.address || WATER_ORG_ADDRESS}
-              </p>
+
+            <div className="flex items-center shrink-0">
+              {isGmailConnected ? (
+                <span
+                  title={gmailConnectedEmail || 'स्वचालित Gmail सक्रिय'}
+                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-positive whitespace-nowrap shrink-0"
+                >
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Gmail सक्रिय
+                </span>
+              ) : isStaff ? (
+                <button
+                  type="button"
+                  disabled={focusGmailBusy}
+                  onClick={handleFocusConnectGmail}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-danger/45 bg-danger/10 px-3 py-1.5 text-xs sm:text-sm font-bold text-danger hover:bg-danger/15 transition disabled:opacity-50 whitespace-nowrap shrink-0 min-h-[40px]"
+                >
+                  {focusGmailBusy ? (
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <ShieldAlert className="h-4 w-4 shrink-0" />
+                  )}
+                  {focusGmailBusy ? 'सक्रिय हुँदै...' : 'Gmail सक्रिय'}
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-caution whitespace-nowrap shrink-0">
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                  Gmail निष्क्रिय
+                </span>
+              )}
             </div>
-          </div>
+          </header>
+        ) : (
+          <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface-elevated/95 backdrop-blur px-4 sm:px-6 lg:px-8 py-3.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg border border-line p-2 text-ink"
+                aria-label="मेनु खोल्नुहोस्"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-xl font-extrabold text-ink truncate">
+                  {settings.organizationName || WATER_ORG_NAME}
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted truncate">
+                  {settings.address || WATER_ORG_ADDRESS}
+                </p>
+              </div>
+            </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {isOffline && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-danger/15 px-2.5 py-1 text-[11px] font-bold text-danger">
-                <WifiOff className="h-3.5 w-3.5" />
-                अफलाइन
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-lg border border-line bg-surface p-2 text-ink hover:bg-secondary"
-              aria-label="थिम बदल्नुहोस्"
-            >
-              {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
-          </div>
-        </header>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {isOffline && (
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-danger/15 px-3 py-1.5 text-xs sm:text-sm font-bold text-danger">
+                  <WifiOff className="h-4 w-4" />
+                  अफलाइन
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg border border-line bg-surface p-2 text-ink hover:bg-secondary"
+                aria-label="थिम बदल्नुहोस्"
+              >
+                {theme === 'light' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+              </button>
+            </div>
+          </header>
+        )}
 
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+        <main
+          className={
+            isFocusMode
+              ? 'flex-1 w-full max-w-none px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col'
+              : 'flex-1 w-full max-w-none px-3 sm:px-6 lg:px-8 py-4 sm:py-6'
+          }
+        >
           {activeTab === 'dashboard' && (
             <WaterDashboardView onNavigate={(t) => setActiveTab(t as NavTab)} />
           )}
@@ -313,22 +398,19 @@ const AppShell: React.FC = () => {
           {activeTab === 'settings' && <WaterSettingsView />}
         </main>
 
-        <footer className="border-t border-line bg-surface px-4 py-3 text-center text-[11px] text-ink-muted">
-          © {settings.organizationName || WATER_ORG_NAME} • {settings.address || WATER_ORG_ADDRESS}
-        </footer>
+        {!isFocusMode && (
+          <footer className="border-t border-line bg-surface px-4 sm:px-6 lg:px-8 py-3.5 text-center text-xs sm:text-sm text-ink-muted">
+            © {settings.organizationName || WATER_ORG_NAME} • {settings.address || WATER_ORG_ADDRESS}
+          </footer>
+        )}
       </div>
 
-      {/* Receipt Modal */}
-      {receiptBill && (
-        <BillReceiptModal bill={receiptBill} onClose={() => setReceiptBill(null)} />
-      )}
-
       {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print">
+      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md w-[calc(100vw-2rem)] sm:w-full pointer-events-none no-print">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto flex items-start justify-between gap-2 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg ${
+            className={`pointer-events-auto flex items-start justify-between gap-2.5 rounded-xl border px-4 py-3.5 text-sm font-semibold shadow-lg ${
               t.kind === 'success'
                 ? 'border-positive/40 bg-surface-elevated text-positive'
                 : t.kind === 'error'
@@ -345,7 +427,13 @@ const AppShell: React.FC = () => {
           </div>
         ))}
       </div>
-    </div>
+      </div>
+
+      {/* Full-Screen Printable Receipt Modal */}
+      {receiptBill && (
+        <BillReceiptModal bill={receiptBill} onClose={() => setReceiptBill(null)} />
+      )}
+    </>
   );
 };
 

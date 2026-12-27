@@ -10,6 +10,7 @@ import {
   buildGmailRawMimeMessage,
   formatConsumerEmailString,
   parseConsumerEmailList,
+  validateActiveGmailForAction,
 } from './gmailMime.ts';
 
 function decodeBase64UrlToUtf8(b64url: string): string {
@@ -20,10 +21,10 @@ function decodeBase64UrlToUtf8(b64url: string): string {
 
 test('All 106 consumers (100 SK + 6 seed) include the 4 required testing email addresses', () => {
   const expected = [
-    'd78914032@gmail.com',
-    'd75642466@gmail.com',
-    'vitra1547@gmail.com',
     'ytre39616@gmail.com',
+    'vitra1547@gmail.com',
+    'd75642466@gmail.com',
+    'd78914032@gmail.com',
   ];
   assert.deepEqual([...TESTING_CONSUMER_EMAILS], expected);
   assert.equal(SK_PDF_CONSUMERS.length, 100);
@@ -117,3 +118,47 @@ test('buildGmailRawMimeMessage encodes RFC 2822 UTF-8 MIME + PDF attachment as v
   assert.equal(decoded.includes('Content-Type: application/pdf; name="BILL_SK-0001_2083_10.pdf"'), true);
   assert.equal(decoded.includes(samplePdfBytes), true);
 });
+
+test('validateActiveGmailForAction enforces active non-expired Gmail session for reading and payment', () => {
+  assert.equal(
+    validateActiveGmailForAction(
+      { email: 'khanepani.chuthaisalbari@gmail.com', accessToken: 'ya29.valid', isExpired: false },
+      'READING',
+    ),
+    null,
+  );
+  assert.equal(
+    validateActiveGmailForAction(
+      { email: 'khanepani.chuthaisalbari@gmail.com', accessToken: 'ya29.valid', isExpired: false },
+      'PAYMENT',
+    ),
+    null,
+  );
+
+  const disconnectedReading = validateActiveGmailForAction(
+    { email: null, accessToken: null, isExpired: false },
+    'READING',
+  );
+  assert.equal(typeof disconnectedReading, 'string');
+  assert.equal(disconnectedReading?.includes('मिटर रिडिङ'), true);
+
+  const missingTokenPayment = validateActiveGmailForAction(
+    { email: 'khanepani.chuthaisalbari@gmail.com', accessToken: '', isExpired: false },
+    'PAYMENT',
+  );
+  assert.equal(typeof missingTokenPayment, 'string');
+  assert.equal(missingTokenPayment?.includes('बिल भुक्तानी'), true);
+
+  const expiredReading = validateActiveGmailForAction(
+    { email: 'khanepani.chuthaisalbari@gmail.com', accessToken: 'ya29.stale', isExpired: true },
+    'READING',
+  );
+  assert.equal(expiredReading?.includes('म्याद सकिएको'), true);
+
+  const expiredPayment = validateActiveGmailForAction(
+    { email: 'khanepani.chuthaisalbari@gmail.com', accessToken: null, isExpired: true },
+    'PAYMENT',
+  );
+  assert.equal(expiredPayment?.includes('म्याद सकिएको'), true);
+});
+

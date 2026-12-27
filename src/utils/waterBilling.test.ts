@@ -8,6 +8,7 @@ import {
   auditOrphanAndSeedBills,
   buildBillPdfData,
   buildDeterministicBillId,
+  buildQuickAmountOptions,
   calculateWaterBill,
   computeAgingReport,
   computeDailySummaryWithCap,
@@ -15,12 +16,14 @@ import {
   computeFifoPriorBillsToSettle,
   computeMonthlyBillPaymentSummary,
   computeReadingMonthStats,
+  computeTenderChangeBreakdown,
   computeWardPendingSummary,
   filterValidLinkedBills,
   findSettlingParentBill,
   formatRupees,
   formatUnits,
   fromNepaliDigits,
+  getConsumerPayableBills,
   getPreviousWaterReading,
   getPriorArrearsForConsumer,
   migrateRecordsToArjundharaWards,
@@ -517,6 +520,34 @@ test('buildBillPdfData produces distinct pre-payment BILL and post-payment RECEI
   assert.equal(receipt.paidAmountText, 'रु. ४००');
   assert.equal(receipt.isDuplicateCopy, true);
 });
+
+test('computeTenderChangeBreakdown, buildQuickAmountOptions, and getConsumerPayableBills work accurately', () => {
+  const exact = computeTenderChangeBreakdown(375, 375);
+  assert.equal(exact.isSufficient, true);
+  assert.equal(exact.changeReturnAmount, 0);
+  assert.equal(exact.remainingDueAmount, 0);
+
+  const overpaid = computeTenderChangeBreakdown(375, 500);
+  assert.equal(overpaid.isSufficient, true);
+  assert.equal(overpaid.changeReturnAmount, 125);
+  assert.equal(overpaid.remainingDueAmount, 0);
+
+  const underpaid = computeTenderChangeBreakdown(375, 200);
+  assert.equal(underpaid.isSufficient, false);
+  assert.equal(underpaid.changeReturnAmount, 0);
+  assert.equal(underpaid.remainingDueAmount, 175);
+
+  assert.deepEqual(buildQuickAmountOptions(175), [175, 200, 300, 500]);
+  assert.deepEqual(buildQuickAmountOptions(500), [500, 1000, 1500, 2000]);
+
+  const bOld = makeBill('SK-0001', '2083-08', 'RD_1', 6, 150, 0, '10', { status: 'बाँकी' });
+  const bNew = makeBill('SK-0001', '2083-09', 'RD_2', 8, 200, 150, '10', { status: 'बाँकी' });
+  const bPaid = makeBill('SK-0001', '2083-07', 'RD_0', 6, 150, 0, '10', { status: 'बुझाइएको', paidAmount: 150 });
+  const payable = getConsumerPayableBills([bOld, bNew, bPaid], 'SK-0001');
+  assert.equal(payable.length, 2);
+  assert.equal(payable[0].billingMonth, '2083-09');
+});
+
 
 
 

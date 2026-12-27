@@ -3,8 +3,12 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import {
   COMMITTEE_GMAIL_EMAIL,
   auth,
+  clearCachedDriveSession,
   clearCachedGmailSession,
+  driveAuth,
+  getCachedDriveSession,
   getCachedGmailSession,
+  gmailAuth,
   googleProvider,
   isBootstrapAdminEmail,
   testConnection,
@@ -16,8 +20,10 @@ import {
   decideBillAdjustment,
   fetchMyAdminProfile,
   generateReadingAndBillAtomic,
+  importBackupDataToFirestore,
   importConsumersBatch,
   incrementBillPrintCount,
+  type BackupImportResult,
   loadExplicitSeedSamples,
   payBillAtomic,
   postBankDepositJournal,
@@ -44,6 +50,18 @@ import {
   disconnectCommitteeGmail,
   sendBillPdfViaGmail,
 } from '../lib/gmailService';
+import {
+  DriveApiError,
+  connectGoogleDrive,
+  deleteDriveDataFile,
+  disconnectGoogleDrive,
+  listDriveDataFiles,
+  readDriveBinaryFile,
+  readDriveJsonFile,
+  saveExcelSnapshotToDrive,
+  saveSnapshotToDrive,
+  type DriveFileMeta,
+} from '../lib/googleDriveService';
 import type {
   AdjustmentType,
   AdminUserRecord,
@@ -61,8 +79,16 @@ import type {
   UserRole,
   Ward,
 } from '../types/water';
-import { parseConsumerEmailList } from '../utils/gmailMime';
+import type { WaterBackupPayload } from '../utils/backup';
 import {
+  DEFAULT_TESTING_EMAILS_STRING,
+  TESTING_CONSUMER_EMAILS,
+  formatConsumerEmailString,
+  parseConsumerEmailList,
+  validateActiveGmailForAction,
+} from '../utils/gmailMime';
+import {
+  ALLOWED_WARDS,
   DEFAULT_FISCAL_YEAR,
   WATER_ORG_ADDRESS,
   WATER_ORG_NAME,
@@ -90,13 +116,32 @@ interface WaterContextValue {
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
 
-  // Committee Gmail OAuth Session (in-memory only)
+  // Committee Gmail OAuth Session (account persisted via Firebase; access token in-memory only)
   gmailConnectedEmail: string | null;
+  gmailRememberedEmail: string | null;
   gmailError: string | null;
   isGmailConnected: boolean;
   isCommitteeOfficialGmail: boolean;
   connectGmail: () => Promise<void>;
   disconnectGmail: () => Promise<void>;
+
+  // Google Drive Data Storage Session (account persisted via Firebase; access token in-memory only)
+  driveConnectedEmail: string | null;
+  driveRememberedEmail: string | null;
+  driveError: string | null;
+  isDriveConnected: boolean;
+  driveFiles: DriveFileMeta[];
+  driveLoading: boolean;
+  drivePrimaryFileId: string | null;
+  driveExcelPrimaryFileId: string | null;
+  connectDrive: () => Promise<void>;
+  disconnectDrive: () => Promise<void>;
+  refreshDriveFiles: () => Promise<void>;
+  saveToDrive: (payload: WaterBackupPayload, mode: 'PRIMARY' | 'BACKUP') => Promise<DriveFileMeta>;
+  saveExcelToDrive: (payload: WaterBackupPayload, mode?: 'PRIMARY' | 'BACKUP') => Promise<DriveFileMeta>;
+  readDriveFile: (fileId: string) => Promise<string>;
+  readDriveBinary: (fileId: string) => Promise<ArrayBuffer>;
+  removeDriveFile: (fileId: string) => Promise<void>;
 
   // Theme (only UI pref in localStorage)
   theme: 'light' | 'dark';
@@ -108,6 +153,7 @@ interface WaterContextValue {
   readings: MeterReadingRecord[];
   rawBills: BillRecord[];
   bills: BillRecord[]; // Strictly 1-to-1 reading-linked
+  rawAdjustments: BillAdjustmentRecord[];
   adjustments: BillAdjustmentRecord[];
   journals: JournalEntryRecord[];
   auditLogs: AuditLogRecord[];
@@ -214,6 +260,11 @@ interface WaterContextValue {
     deletedJournals: number;
     preservedConsumers: number;
   }>;
+  importOfflineBackup: (params: {
+    payload: WaterBackupPayload;
+    includeSettings: boolean;
+    onProgress?: (label: string, done: number, total: number) => void;
+  }) => Promise<BackupImportResult>;
 }
 
 const WaterContext = createContext<WaterContextValue | null>(null);
@@ -269,8 +320,21 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [gmailConnectedEmail, setGmailConnectedEmail] = useState<string | null>(
     () => getCachedGmailSession().email,
   );
+  const [gmailRememberedEmail, setGmailRememberedEmail] = useState<string | null>(
+    () => gmailAuth.currentUser?.email ?? null,
+  );
   const [gmailError, setGmailError] = useState<string | null>(null);
+  const [driveConnectedEmail, setDriveConnectedEmail] = useState<string | null>(
+    () => getCachedDriveSession().email,
+  );
+  const [driveRememberedEmail, setDriveRememberedEmail] = useState<string | null>(
+    () => driveAuth.currentUser?.email ?? null,
+  );
+  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveFiles, setDriveFiles] = useState<DriveFileMeta[]>([]);
+  const [driveLoading, setDriveLoading] = useState(false);
   const inFlightEmailKeysRef = useRef<Set<string>>(new Set());
+  const autoSyncedTestingEmailsRef = useRef<string | null>(null);
 
   const notify = useCallback((kind: ToastMessage['kind'], text: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -310,6 +374,20 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
+    };
+  }, []);
+
+  // Persist remembered Gmail & Google Drive account identities across reloads
+  useEffect(() => {
+    const unsubGmail = onAuthStateChanged(gmailAuth, (gmailUser) => {
+      setGmailRememberedEmail(gmailUser?.email ?? null);
+    });
+    const unsubDrive = onAuthStateChanged(driveAuth, (driveUser) => {
+      setDriveRememberedEmail(driveUser?.email ?? null);
+    });
+    return () => {
+      unsubGmail();
+      unsubDrive();
     };
   }, []);
 
@@ -437,6 +515,41 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [isAuthReady, hasAccess, isAdmin, notify]);
 
+  // Ensure all active consumers (e.g. all 106 consumers) carry the 4 testing emails in Firestore once per session
+  useEffect(() => {
+    if (!hasAccess || !isStaff || !user?.uid || !user?.email || consumers.length === 0) return;
+    if (autoSyncedTestingEmailsRef.current === user.uid) return;
+
+    const needsTestingEmailSync = consumers.some((c) => {
+      if (c.isVoided || !ALLOWED_WARDS.includes(c.ward)) return false;
+      const list = parseConsumerEmailList(c.email);
+      return (
+        !TESTING_CONSUMER_EMAILS.every((em) => list.includes(em)) ||
+        formatConsumerEmailString(c.email) !== DEFAULT_TESTING_EMAILS_STRING
+      );
+    });
+
+    if (!needsTestingEmailSync) {
+      autoSyncedTestingEmailsRef.current = user.uid;
+      return;
+    }
+
+    autoSyncedTestingEmailsRef.current = user.uid;
+    void bulkAssignTestingEmailsToConsumers({
+      consumers,
+      actorUid: user.uid,
+      actorEmail: user.email,
+    })
+      .then((updatedCount) => {
+        if (updatedCount > 0) {
+          notify('success', `${updatedCount} जना उपभोक्तामा ४ वटै परीक्षण इमेल ठेगाना स्वतः सुरक्षित गरियो।`);
+        }
+      })
+      .catch(() => {
+        autoSyncedTestingEmailsRef.current = null;
+      });
+  }, [consumers, hasAccess, isStaff, notify, user?.email, user?.uid]);
+
   // Strict 1-to-1 reading-linked bill cache filter
   const { bills, adjustments, droppedOrphanCount } = useMemo(
     () => cacheFirestoreBillsAndAdjustments(rawBills, readings, rawAdjustments),
@@ -445,9 +558,165 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isDatabaseEmpty = hasAccess && !isLoadingData && consumers.length === 0 && rawBills.length === 0;
 
-  const isGmailConnected = Boolean(gmailConnectedEmail && getCachedGmailSession().accessToken);
+  const cachedGmailSession = getCachedGmailSession();
+  const isGmailConnected = Boolean(
+    gmailConnectedEmail && cachedGmailSession.accessToken && !cachedGmailSession.isExpired,
+  );
   const isCommitteeOfficialGmail = Boolean(
     gmailConnectedEmail && gmailConnectedEmail.toLowerCase() === COMMITTEE_GMAIL_EMAIL,
+  );
+  const isDriveConnected = Boolean(driveConnectedEmail && getCachedDriveSession().accessToken);
+  const drivePrimaryFileId = useMemo(
+    () => driveFiles.find((f) => f.isPrimary)?.id ?? null,
+    [driveFiles],
+  );
+  const driveExcelPrimaryFileId = useMemo(
+    () => driveFiles.find((f) => f.isExcelPrimary)?.id ?? null,
+    [driveFiles],
+  );
+
+  const handleDriveError = useCallback((error: unknown) => {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (error instanceof DriveApiError && error.status === 401) {
+      clearCachedDriveSession();
+      setDriveConnectedEmail(null);
+      setDriveFiles([]);
+    }
+    setDriveError(msg);
+  }, []);
+
+  const refreshDriveFiles = useCallback(async () => {
+    if (!getCachedDriveSession().accessToken) return;
+    setDriveLoading(true);
+    setDriveError(null);
+    try {
+      const { files } = await listDriveDataFiles();
+      setDriveFiles(files);
+    } catch (error) {
+      handleDriveError(error);
+    } finally {
+      setDriveLoading(false);
+    }
+  }, [handleDriveError]);
+
+  const connectDrive = useCallback(async () => {
+    setDriveError(null);
+    try {
+      const session = await connectGoogleDrive(driveRememberedEmail);
+      setDriveConnectedEmail(session.email);
+      setDriveRememberedEmail(session.email);
+      notify('success', `Google Drive (${session.email}) सफलतापूर्वक जडान भयो।`);
+      setDriveLoading(true);
+      try {
+        const { files } = await listDriveDataFiles();
+        setDriveFiles(files);
+      } catch (listError) {
+        handleDriveError(listError);
+      } finally {
+        setDriveLoading(false);
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Google Drive जडान असफल भयो।';
+      setDriveError(msg);
+      notify('error', msg);
+    }
+  }, [driveRememberedEmail, handleDriveError, notify]);
+
+  const disconnectDrive = useCallback(async () => {
+    await disconnectGoogleDrive();
+    setDriveConnectedEmail(null);
+    setDriveFiles([]);
+    setDriveError(null);
+    notify('info', 'Google Drive जडान विच्छेद गरियो।');
+  }, [notify]);
+
+  const saveToDrive = useCallback(
+    async (payload: WaterBackupPayload, mode: 'PRIMARY' | 'BACKUP') => {
+      setDriveError(null);
+      try {
+        const saved = await saveSnapshotToDrive({
+          payload,
+          mode,
+          existingPrimaryFileId: mode === 'PRIMARY' ? drivePrimaryFileId : null,
+        });
+        await refreshDriveFiles();
+        notify(
+          'success',
+          mode === 'PRIMARY'
+            ? `मुख्य डेटाबेस फाइल (${saved.name}) Google Drive मा सुरक्षित गरियो।`
+            : `नयाँ ब्याकअप स्न्यापसट (${saved.name}) Google Drive मा सेभ भयो।`,
+        );
+        return saved;
+      } catch (error) {
+        handleDriveError(error);
+        throw error;
+      }
+    },
+    [drivePrimaryFileId, handleDriveError, notify, refreshDriveFiles],
+  );
+
+  const saveExcelToDrive = useCallback(
+    async (payload: WaterBackupPayload, mode: 'PRIMARY' | 'BACKUP' = 'PRIMARY') => {
+      setDriveError(null);
+      try {
+        const saved = await saveExcelSnapshotToDrive({
+          payload,
+          mode,
+          existingExcelPrimaryFileId: mode === 'PRIMARY' ? driveExcelPrimaryFileId : null,
+        });
+        await refreshDriveFiles();
+        notify(
+          'success',
+          `सम्पूर्ण डेटा Excel फाइल (${saved.name}) को रूपमा Google Drive मा भण्डारण गरियो।`,
+        );
+        return saved;
+      } catch (error) {
+        handleDriveError(error);
+        throw error;
+      }
+    },
+    [driveExcelPrimaryFileId, handleDriveError, notify, refreshDriveFiles],
+  );
+
+  const readDriveFile = useCallback(
+    async (fileId: string) => {
+      setDriveError(null);
+      try {
+        return await readDriveJsonFile(fileId);
+      } catch (error) {
+        handleDriveError(error);
+        throw error;
+      }
+    },
+    [handleDriveError],
+  );
+
+  const readDriveBinary = useCallback(
+    async (fileId: string) => {
+      setDriveError(null);
+      try {
+        return await readDriveBinaryFile(fileId);
+      } catch (error) {
+        handleDriveError(error);
+        throw error;
+      }
+    },
+    [handleDriveError],
+  );
+
+  const removeDriveFile = useCallback(
+    async (fileId: string) => {
+      setDriveError(null);
+      try {
+        await deleteDriveDataFile(fileId);
+        await refreshDriveFiles();
+        notify('info', 'Google Drive बाट चयन गरिएको फाइल हटाइयो।');
+      } catch (error) {
+        handleDriveError(error);
+        throw error;
+      }
+    },
+    [handleDriveError, notify, refreshDriveFiles],
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -463,8 +732,12 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const signOutUser = useCallback(async () => {
     await disconnectCommitteeGmail();
+    await disconnectGoogleDrive();
     setGmailConnectedEmail(null);
     setGmailError(null);
+    setDriveConnectedEmail(null);
+    setDriveFiles([]);
+    setDriveError(null);
     await signOut(auth);
     notify('info', 'सफलतापूर्वक लगआउट भयो।');
   }, [notify]);
@@ -472,8 +745,9 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const connectGmail = useCallback(async () => {
     setGmailError(null);
     try {
-      const session = await connectCommitteeGmail();
+      const session = await connectCommitteeGmail(gmailRememberedEmail);
       setGmailConnectedEmail(session.email);
+      setGmailRememberedEmail(session.email);
       if (session.email.toLowerCase() === COMMITTEE_GMAIL_EMAIL) {
         notify('success', `समितिको आधिकारिक Gmail (${session.email}) जडान भयो।`);
       } else {
@@ -487,7 +761,7 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setGmailError(msg);
       notify('error', msg);
     }
-  }, [notify]);
+  }, [gmailRememberedEmail, notify]);
 
   const disconnectGmail = useCallback(async () => {
     await disconnectCommitteeGmail();
@@ -713,6 +987,15 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       remarks?: string;
     }): Promise<AtomicBillResult> => {
       const actor = requireActor();
+      const gmailSession = getCachedGmailSession();
+      const gmailGuardError = validateActiveGmailForAction(gmailSession, 'READING');
+      if (gmailGuardError) {
+        if (gmailSession.isExpired) {
+          setGmailConnectedEmail(null);
+        }
+        throw new Error(gmailGuardError);
+      }
+
       const result = await generateReadingAndBillAtomic({
         ...params,
         allBills: bills,
@@ -730,7 +1013,7 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             bill: result.bill,
             kind: 'BILL',
             consumerOverride: params.consumer,
-            silentIfDisconnected: true,
+            silentIfDisconnected: false,
           });
         } catch {
           // Delivery failure is persisted on the bill without blocking bill creation
@@ -749,6 +1032,15 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       paymentMethod: PaymentMethod;
     }) => {
       const actor = requireActor();
+      const gmailSession = getCachedGmailSession();
+      const gmailGuardError = validateActiveGmailForAction(gmailSession, 'PAYMENT');
+      if (gmailGuardError) {
+        if (gmailSession.isExpired) {
+          setGmailConnectedEmail(null);
+        }
+        throw new Error(gmailGuardError);
+      }
+
       const updated = await payBillAtomic({
         ...params,
         allBills: bills,
@@ -762,7 +1054,7 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await sendBillPdfEmail({
           bill: updated,
           kind: 'RECEIPT',
-          silentIfDisconnected: true,
+          silentIfDisconnected: false,
         });
       } catch {
         // Delivery failure is persisted on the bill without blocking payment
@@ -895,6 +1187,27 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return res;
   }, [consumers, journals, notify, rawAdjustments, rawBills, readings, requireActor]);
 
+  const importOfflineBackup = useCallback(
+    async (params: {
+      payload: WaterBackupPayload;
+      includeSettings: boolean;
+      onProgress?: (label: string, done: number, total: number) => void;
+    }) => {
+      const actor = requireActor();
+      const res = await importBackupDataToFirestore({
+        ...params,
+        actorUid: actor.uid,
+        actorEmail: actor.email,
+      });
+      notify(
+        'success',
+        `ब्याकअप इम्पोर्ट सम्पन्न: उपभोक्ता +${res.consumersCreated}, रिडिङ +${res.readingsCreated}, बिल +${res.billsCreated}, जर्नल +${res.journalsCreated}।`,
+      );
+      return res;
+    },
+    [notify, requireActor],
+  );
+
   const value: WaterContextValue = {
     user,
     isAuthReady,
@@ -908,11 +1221,28 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     signInWithGoogle,
     signOutUser,
     gmailConnectedEmail,
+    gmailRememberedEmail,
     gmailError,
     isGmailConnected,
     isCommitteeOfficialGmail,
     connectGmail,
     disconnectGmail,
+    driveConnectedEmail,
+    driveRememberedEmail,
+    driveError,
+    isDriveConnected,
+    driveFiles,
+    driveLoading,
+    drivePrimaryFileId,
+    driveExcelPrimaryFileId,
+    connectDrive,
+    disconnectDrive,
+    refreshDriveFiles,
+    saveToDrive,
+    saveExcelToDrive,
+    readDriveFile,
+    readDriveBinary,
+    removeDriveFile,
     theme,
     toggleTheme,
     settings,
@@ -920,6 +1250,7 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     readings,
     rawBills,
     bills,
+    rawAdjustments,
     adjustments,
     journals,
     auditLogs,
@@ -949,6 +1280,7 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     loadSeedSamplesExplicit,
     reconcileLegacyFifo,
     resetAllBills,
+    importOfflineBackup,
   };
 
   return <WaterContext.Provider value={value}>{children}</WaterContext.Provider>;
