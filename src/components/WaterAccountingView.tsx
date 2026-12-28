@@ -16,13 +16,12 @@ import {
   computeTrialBalance,
   isPeriodLocked,
 } from '../utils/accounting';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
-  BS_MONTH_OPTIONS,
   formatBillingMonthLabel,
   formatNepaliDate,
   formatRupees,
   formatWardLabel,
-  getTodayIsoDate,
   toNepaliDigits,
 } from '../utils/waterBilling';
 import { useWater } from './WaterContext';
@@ -37,6 +36,8 @@ export const WaterAccountingView: React.FC = () => {
     adjustments,
     auditLogs,
     settings,
+    todayIsoDate,
+    bsMonthOptions,
     activeMonth,
     user,
     isAdmin,
@@ -51,7 +52,7 @@ export const WaterAccountingView: React.FC = () => {
   const [tab, setTab] = useState<AccTab>('journals');
 
   // Expense/TDS form
-  const [expDate, setExpDate] = useState(getTodayIsoDate());
+  const { date: expDate, setDate: setExpDate } = useAutoNepalDate(todayIsoDate);
   const [expCode, setExpCode] = useState('5110');
   const [expGross, setExpGross] = useState('');
   const [expTds, setExpTds] = useState('0');
@@ -60,7 +61,7 @@ export const WaterAccountingView: React.FC = () => {
   const [expBusy, setExpBusy] = useState(false);
 
   // Bank Deposit form
-  const [depDate, setDepDate] = useState(getTodayIsoDate());
+  const { date: depDate, setDate: setDepDate } = useAutoNepalDate(todayIsoDate);
   const [depAmount, setDepAmount] = useState('');
   const [depDesc, setDepDesc] = useState('नगद संकलन बैंक जम्मा');
   const [depBusy, setDepBusy] = useState(false);
@@ -502,7 +503,7 @@ export const WaterAccountingView: React.FC = () => {
             <p className="text-sm text-ink-muted">लक गरिएका महिनामा नयाँ बिल, भुक्तानी वा खर्च भौचर प्रविष्ट गर्न मिल्दैन।</p>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-            {BS_MONTH_OPTIONS.map((m) => {
+            {bsMonthOptions.map((m) => {
               const locked = isPeriodLocked(m.code, settings.lockedMonths);
               return (
                 <button

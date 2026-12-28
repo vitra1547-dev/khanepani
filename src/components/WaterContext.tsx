@@ -88,6 +88,17 @@ import {
   validateActiveGmailForAction,
 } from '../utils/gmailMime';
 import {
+  applyManualOverride,
+  buildFiscalBsMonthOptions,
+  getBsMonthCodeForAdIso,
+  getCurrentNepalBsMonthCode,
+  getMsUntilNextNepalMidnight,
+  getNepalTodayIsoDate,
+  resolveAutoRollover,
+  type AutoRolloverState,
+  type BsMonthOption,
+} from '../utils/nepalTime';
+import {
   ALLOWED_WARDS,
   DEFAULT_FISCAL_YEAR,
   WATER_ORG_ADDRESS,
@@ -161,9 +172,14 @@ interface WaterContextValue {
   droppedOrphanCount: number;
   isDatabaseEmpty: boolean;
 
-  // Selected global BS billing month
+  // Real-time Nepal Timezone (Asia/Kathmandu, UTC+05:45) & Automatic BS Calendar
+  todayIsoDate: string;
+  currentNepalBsMonth: string;
+  bsMonthOptions: BsMonthOption[];
   activeMonth: string;
+  isActiveMonthManual: boolean;
   setActiveMonth: (month: string) => void;
+  resetActiveMonthToAuto: () => void;
 
   // Toast notifications
   toasts: ToastMessage[];
@@ -315,7 +331,66 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
 
-  const [activeMonth, setActiveMonth] = useState<string>('2083-09');
+  const [todayIsoDate, setTodayIsoDate] = useState<string>(() => getNepalTodayIsoDate());
+  const currentNepalBsMonth = useMemo(() => getBsMonthCodeForAdIso(todayIsoDate), [todayIsoDate]);
+  const [activeMonthState, setActiveMonthState] = useState<AutoRolloverState>(() => ({
+    value: getCurrentNepalBsMonthCode(),
+    isManual: false,
+  }));
+  const activeMonth = activeMonthState.value;
+  const isActiveMonthManual = activeMonthState.isManual;
+
+  useEffect(() => {
+    setActiveMonthState((prev) => resolveAutoRollover(prev, currentNepalBsMonth));
+  }, [currentNepalBsMonth]);
+
+  useEffect(() => {
+    const syncNepalClock = () => {
+      const nextDate = getNepalTodayIsoDate(new Date());
+      setTodayIsoDate((prev) => (prev === nextDate ? prev : nextDate));
+    };
+
+    let timeoutId: number | undefined;
+    const scheduleMidnightTimer = () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      const msUntilMidnight = getMsUntilNextNepalMidnight(new Date()) + 150;
+      timeoutId = window.setTimeout(() => {
+        syncNepalClock();
+        scheduleMidnightTimer();
+      }, msUntilMidnight);
+    };
+
+    scheduleMidnightTimer();
+    const intervalId = window.setInterval(syncNepalClock, 30_000);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncNepalClock();
+        scheduleMidnightTimer();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+    };
+  }, []);
+
+  const setActiveMonth = useCallback(
+    (month: string) => {
+      setActiveMonthState(applyManualOverride(month, currentNepalBsMonth));
+    },
+    [currentNepalBsMonth],
+  );
+
+  const resetActiveMonthToAuto = useCallback(() => {
+    setActiveMonthState({ value: currentNepalBsMonth, isManual: false });
+  }, [currentNepalBsMonth]);
+
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [gmailConnectedEmail, setGmailConnectedEmail] = useState<string | null>(
     () => getCachedGmailSession().email,
@@ -1208,6 +1283,18 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [notify, requireActor],
   );
 
+  const bsMonthOptions = useMemo(
+    () =>
+      buildFiscalBsMonthOptions(currentNepalBsMonth, [
+        activeMonth,
+        ...rawBills.map((b) => b.billingMonth),
+        ...readings.map((r) => r.billingMonth),
+        ...journals.map((j) => j.billingMonth),
+        ...settings.lockedMonths,
+      ]),
+    [currentNepalBsMonth, activeMonth, rawBills, readings, journals, settings.lockedMonths],
+  );
+
   const value: WaterContextValue = {
     user,
     isAuthReady,
@@ -1257,8 +1344,13 @@ export const WaterProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     admins,
     droppedOrphanCount,
     isDatabaseEmpty,
+    todayIsoDate,
+    currentNepalBsMonth,
+    bsMonthOptions,
     activeMonth,
+    isActiveMonthManual,
     setActiveMonth,
+    resetActiveMonthToAuto,
     toasts,
     notify,
     dismissToast,

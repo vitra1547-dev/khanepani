@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Download, FileSpreadsheet, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
-  BS_MONTH_OPTIONS,
   auditOrphanAndSeedBills,
   computeAgingReport,
   computeEffectiveBillTotals,
@@ -12,7 +11,6 @@ import {
   formatRupees,
   formatUnits,
   formatWardLabel,
-  getTodayIsoDate,
   toNepaliDigits,
 } from '../utils/waterBilling';
 import { useWater } from './WaterContext';
@@ -35,6 +33,8 @@ export const WaterReportsView: React.FC = () => {
     rawBills,
     bills,
     adjustments,
+    todayIsoDate,
+    bsMonthOptions,
     activeMonth,
     droppedOrphanCount,
     isAdmin,
@@ -58,8 +58,8 @@ export const WaterReportsView: React.FC = () => {
   );
 
   const agingRows = useMemo(
-    () => computeAgingReport(bills, adjustments, getTodayIsoDate()),
-    [bills, adjustments],
+    () => computeAgingReport(bills, adjustments, todayIsoDate),
+    [bills, adjustments, todayIsoDate],
   );
 
   const orphanSeedReport = useMemo(
@@ -140,7 +140,7 @@ export const WaterReportsView: React.FC = () => {
 
   const exportAgingCsv = () => {
     downloadCsv(
-      `aging_report_${getTodayIsoDate()}.csv`,
+      `aging_report_${todayIsoDate}.csv`,
       ['उपभोक्ता ID', 'नाम', 'वडा', '०–३० दिन', '३१–६० दिन', '६१–९० दिन', '>९० दिन', 'जम्मा बाँकी'],
       agingRows.map((r) => [
         r.consumerId,
@@ -454,7 +454,7 @@ export const WaterReportsView: React.FC = () => {
                     const settledParent = findSettlingParentBill(b, bills);
                     return (
                       <tr key={b.billId} className="border-b border-line last:border-b-0">
-                        <td className="py-3 px-4">{BS_MONTH_OPTIONS.find((m) => m.code === b.billingMonth)?.label || b.billingMonth}</td>
+                        <td className="py-3 px-4">{bsMonthOptions.find((m) => m.code === b.billingMonth)?.label || formatBillingMonthLabel(b.billingMonth)}</td>
                         <td className="py-3 px-4 font-mono text-ink-muted">{b.billId}</td>
                         <td className="py-3 px-4 text-right tabular-nums">{formatUnits(b.consumedUnits)}</td>
                         <td className="py-3 px-4 text-right tabular-nums">{formatRupees(eff.estimatedAmount)}</td>

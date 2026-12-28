@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import type { BillRecord, ConsumerRecord, MeterCondition, Ward } from '../types/water';
 import { isPeriodLocked } from '../utils/accounting';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
   ALREADY_GENERATED_MESSAGE,
-  BS_MONTH_OPTIONS,
   METER_CONDITION_OPTIONS,
   WATER_MINIMUM_AMOUNT,
   WATER_MINIMUM_UNITS,
@@ -28,13 +28,13 @@ import {
   computeReadingMonthStats,
   computeWardPendingSummary,
   formatBillingMonthLabel,
+  formatDualNepaliDate,
   formatNepaliDate,
   formatRupees,
   formatUnits,
   formatWardLabel,
   getPreviousWaterReading,
   getPriorArrearsForConsumer,
-  getTodayIsoDate,
   searchConsumersForReading,
   toNepaliDigits,
   validateMeterReading,
@@ -60,19 +60,20 @@ export const WaterReadingsView: React.FC<WaterReadingsViewProps> = ({ onOpenRece
     bills,
     adjustments,
     settings,
+    todayIsoDate,
+    bsMonthOptions,
     activeMonth,
     setActiveMonth,
     isStaff,
     isGmailConnected,
-    gmailConnectedEmail,
     gmailRememberedEmail,
     connectGmail,
     submitReadingAndGenerateBill,
     notify,
   } = useWater();
 
-  // Default strictly to today's date automatically
-  const [readingDate, setReadingDate] = useState<string>(getTodayIsoDate());
+  // Default strictly to Nepal today's date (auto-rolls over at NPT midnight unless manually changed)
+  const { date: readingDate, setDate: setReadingDate } = useAutoNepalDate(todayIsoDate);
   const [wardFilter, setWardFilter] = useState<'all' | Ward>('all');
   const [onlyPending, setOnlyPending] = useState<boolean>(false);
   const [showSummaryAndTable, setShowSummaryAndTable] = useState<boolean>(false);
@@ -442,7 +443,7 @@ export const WaterReadingsView: React.FC<WaterReadingsViewProps> = ({ onOpenRece
                   onChange={(e) => handleMonthChange(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 text-sm font-bold text-ink focus:border-primary focus:outline-none"
                 >
-                  {BS_MONTH_OPTIONS.map((m) => (
+                  {bsMonthOptions.map((m) => (
                     <option key={m.code} value={m.code}>
                       {m.label}
                     </option>
@@ -1295,17 +1296,12 @@ export const WaterReadingsView: React.FC<WaterReadingsViewProps> = ({ onOpenRece
           open={confirmBillOpen}
           fullScreen
           title="मिटर रिडिङ तथा बिल जारी कन्फर्मेसन"
-          instruction="एकै क्लिकमा बिल जारी हुँदैन। कृपया तलको उपभोक्ता, मिटर अङ्क र रकम यकिन गरी कन्फर्म गर्नुहोस्।"
-          warningNote={
-            selectedConsumer.email
-              ? `एकपटक बिल जारी भएपछि सिधै सच्याउन मिल्दैन। बिल जारी भएलगत्तै ${gmailConnectedEmail} बाट उपभोक्ताको इमेलमा PDF बिल स्वतः पठाइनेछ।`
-              : 'एकपटक बिल जारी भएपछि सिधै सच्याउन मिल्दैन; सुनिश्चित भएपछि मात्र "हो, बिल जारी गर्नुहोस्" थिच्नुहोस्।'
-          }
+          instruction="कृपया तलको उपभोक्ता, मिटर अङ्क र रकम यकिन गरी कन्फर्म गर्नुहोस्।"
           rows={[
             { label: 'उपभोक्ता', value: `${selectedConsumer.consumerCode} — ${selectedConsumer.name}` },
             { label: 'वडा / मिटर नं.', value: `${formatWardLabel(selectedConsumer.ward)} · ${selectedConsumer.meterNumber}` },
             { label: 'इमेल प्रापक', value: selectedConsumer.email || 'दर्ता छैन' },
-            { label: 'बिल महिना / मिति', value: `${formatBillingMonthLabel(activeMonth)} · ${formatNepaliDate(readingDate)}` },
+            { label: 'बिल महिना / मिति', value: `${formatBillingMonthLabel(activeMonth)} · ${formatDualNepaliDate(readingDate)}` },
             {
               label: 'अघिल्लो → हालको युनिट',
               value: `${toNepaliDigits(previousReading)} → ${toNepaliDigits(numericCurrent)}`,

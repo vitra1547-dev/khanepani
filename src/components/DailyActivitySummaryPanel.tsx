@@ -10,7 +10,7 @@ import type {
 import {
   computeDailySummaryWithCap,
   formatBillingMonthLabel,
-  formatNepaliDate,
+  formatDualNepaliDate,
   formatRupees,
   formatUnits,
   formatWardLabel,
@@ -55,7 +55,7 @@ export const DailyActivitySummaryPanel: React.FC<DailyActivitySummaryPanelProps>
           <CalendarDays className="w-5 h-5 text-primary" />
           <h4 className="text-base sm:text-lg font-bold text-ink">{title}</h4>
           <span className="text-xs sm:text-sm text-ink-muted">
-            ({formatNepaliDate(date)} • {formatBillingMonthLabel(monthlyCap.billingMonth)}
+            ({formatDualNepaliDate(date)} • {formatBillingMonthLabel(monthlyCap.billingMonth)}
             {wardFilter !== 'all' ? ` • ${formatWardLabel(wardFilter)}` : ''})
           </span>
         </div>

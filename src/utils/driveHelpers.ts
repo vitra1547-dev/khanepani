@@ -1,23 +1,30 @@
+import { getNepalDateTimeParts, getNepalTodayIsoDate } from './nepalTime';
 import { toNepaliDigits } from './waterBilling';
 
 export const DRIVE_FOLDER_NAME = 'Chuthai-Salbari-Khanepani-Data';
 export const DRIVE_PRIMARY_FILE_NAME = 'chuthai-salbari-database.json';
 export const DRIVE_EXCEL_PRIMARY_FILE_NAME = 'chuthai-salbari-database.xlsx';
 
-export function buildDriveBackupFilename(dateIso = new Date().toISOString()): string {
+export function buildDriveBackupFilename(dateIso?: string): string {
+  if (!dateIso) {
+    return `chuthai-salbari-backup-${getNepalDateTimeParts().compactTimestamp}.json`;
+  }
   const safe = dateIso.replace(/[^0-9]/g, '');
   if (safe.length >= 12) {
     return `chuthai-salbari-backup-${safe.slice(0, 4)}-${safe.slice(4, 6)}-${safe.slice(6, 8)}-${safe.slice(8, 12)}.json`;
   }
-  return `chuthai-salbari-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  return `chuthai-salbari-backup-${getNepalTodayIsoDate()}.json`;
 }
 
-export function buildDriveExcelBackupFilename(dateIso = new Date().toISOString()): string {
+export function buildDriveExcelBackupFilename(dateIso?: string): string {
+  if (!dateIso) {
+    return `chuthai-salbari-backup-${getNepalDateTimeParts().compactTimestamp}.xlsx`;
+  }
   const safe = dateIso.replace(/[^0-9]/g, '');
   if (safe.length >= 12) {
     return `chuthai-salbari-backup-${safe.slice(0, 4)}-${safe.slice(4, 6)}-${safe.slice(6, 8)}-${safe.slice(8, 12)}.xlsx`;
   }
-  return `chuthai-salbari-backup-${new Date().toISOString().slice(0, 10)}.xlsx`;
+  return `chuthai-salbari-backup-${getNepalTodayIsoDate()}.xlsx`;
 }
 
 export function formatDriveFileSize(sizeBytes?: string | number): string {

@@ -26,16 +26,15 @@ import {
 } from 'lucide-react';
 import { SK_PDF_CONSUMERS } from '../data/skConsumersImport';
 import type { MonthlyCap, Ward } from '../types/water';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
-  BS_MONTH_OPTIONS,
   computeEffectiveBillTotals,
   computeReadingMonthStats,
   formatBillingMonthLabel,
-  formatNepaliDate,
+  formatDualNepaliDate,
   formatRupees,
   formatUnits,
   formatWardLabel,
-  getTodayIsoDate,
   toNepaliDigits,
 } from '../utils/waterBilling';
 import { DailyActivitySummaryPanel } from './DailyActivitySummaryPanel';
@@ -59,8 +58,12 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
     readings,
     bills,
     adjustments,
+    todayIsoDate,
+    bsMonthOptions,
     activeMonth,
+    isActiveMonthManual,
     setActiveMonth,
+    resetActiveMonthToAuto,
     isOffline,
     isDatabaseEmpty,
     isAdmin,
@@ -70,7 +73,12 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
     notify,
   } = useWater();
 
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayIsoDate());
+  const {
+    date: selectedDate,
+    isManual: isSelectedDateManual,
+    setDate: setSelectedDate,
+    resetToToday: resetSelectedDateToToday,
+  } = useAutoNepalDate(todayIsoDate);
   const [wardMetricTab, setWardMetricTab] = useState<'reading' | 'amount' | 'units'>('reading');
   const [seedingBusy, setSeedingBusy] = useState(false);
   const [pdfImportBusy, setPdfImportBusy] = useState(false);
@@ -107,10 +115,10 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
   // Monthly collected vs pending series for Recharts Bar Chart
   const monthlySeries = useMemo(() => {
     const activeMonthSet = new Set(bills.map((b) => b.billingMonth));
-    const orderedMonths = BS_MONTH_OPTIONS.filter(
+    const orderedMonths = bsMonthOptions.filter(
       (m) => activeMonthSet.has(m.code) || m.code === activeMonth,
     );
-    const list = orderedMonths.length > 0 ? orderedMonths : BS_MONTH_OPTIONS.slice(0, 6);
+    const list = orderedMonths.length > 0 ? orderedMonths : bsMonthOptions.slice(0, 6);
 
     return list.map((m) => {
       const mBills = bills.filter((b) => !b.isVoided && b.status !== 'रद्द' && b.billingMonth === m.code);
@@ -128,7 +136,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
         बाँकी: Math.round(pending * 100) / 100,
       };
     });
-  }, [bills, adjustments, activeMonth]);
+  }, [bills, adjustments, activeMonth, bsMonthOptions]);
 
   // Pie Chart data (active month collected vs pending)
   const pieData = useMemo(
@@ -142,10 +150,10 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
   // Ward 10 & 11 month-by-month matching structure (readings, amount, units)
   const wardMonthlyAnalysis = useMemo(() => {
     const wards: Ward[] = ['10', '11'];
-    const rows = BS_MONTH_OPTIONS.filter(
+    const rows = bsMonthOptions.filter(
       (m) => bills.some((b) => b.billingMonth === m.code) || readings.some((r) => r.billingMonth === m.code) || m.code === activeMonth,
     );
-    const targetMonths = rows.length > 0 ? rows : [BS_MONTH_OPTIONS[5]];
+    const targetMonths = rows.length > 0 ? rows : bsMonthOptions.slice(0, 1);
 
     return targetMonths.map((m) => {
       const w10 = computeReadingMonthStats(consumers, readings, bills, adjustments, m.code, '10');
@@ -164,7 +172,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
         wards: wards.map((w) => (w === '10' ? w10 : w11)),
       };
     });
-  }, [consumers, readings, bills, adjustments, activeMonth]);
+  }, [consumers, readings, bills, adjustments, activeMonth, bsMonthOptions]);
 
   // Day-specific details scoped to activeMonth (excluding FIFO auto-settled prior rows from payment list)
   const dayReadings = useMemo(
@@ -201,7 +209,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
     try {
       await importConsumers({
         rows: pendingPdfConsumers,
-        connectionDate: getTodayIsoDate(),
+        connectionDate: todayIsoDate,
       });
     } catch (error) {
       notify('error', error instanceof Error ? error.message : 'PDF उपभोक्ता थप्न असफल भयो।');
@@ -272,12 +280,13 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-ink">ड्यासबोर्ड सारांश</h2>
           <p className="text-sm text-ink-muted mt-0.5">
-            अर्जुनधारा न.पा-१० र ११ • सक्रिय महिना: <strong className="text-ink">{formatBillingMonthLabel(activeMonth)}</strong>
+            अर्जुनधारा न.पा-१० र ११ • आज: <strong className="text-ink">{formatDualNepaliDate(todayIsoDate)}</strong> • सक्रिय महिना:{' '}
+            <strong className="text-ink">{formatBillingMonthLabel(activeMonth)}</strong>
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <CalendarDays className="h-5 w-5 text-primary" />
             <label htmlFor="dashboard-month-select" className="text-sm font-semibold text-ink-muted">
               महिना छान्नुहोस्:
@@ -288,19 +297,28 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
               onChange={(e) => setActiveMonth(e.target.value)}
               className="min-h-[44px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm sm:text-base font-bold text-ink focus:border-primary focus:outline-none"
             >
-              {BS_MONTH_OPTIONS.map((m) => (
+              {bsMonthOptions.map((m) => (
                 <option key={m.code} value={m.code}>
                   {m.label}
                 </option>
               ))}
             </select>
+            {isActiveMonthManual && (
+              <button
+                type="button"
+                onClick={resetActiveMonthToAuto}
+                className="min-h-[44px] rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-xs sm:text-sm font-bold text-primary hover:bg-primary/15 transition"
+              >
+                हालको महिना
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* Month Strip (List of Months — quick jump, zero day numbers) */}
       <div className="flex gap-2 overflow-x-auto pb-1">
-        {BS_MONTH_OPTIONS.map((m) => {
+        {bsMonthOptions.map((m) => {
           const active = m.code === activeMonth;
           return (
             <button
@@ -603,7 +621,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
             <h3 className="text-lg sm:text-xl font-bold text-ink">दैनिक विवरण हेर्नुहोस्</h3>
             <p className="text-xs sm:text-sm text-ink-muted">चयन गरिएको दिनका सम्पूर्ण मिटर रिडिङ र बिल भुक्तानीको सारांश</p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <label htmlFor="daily-date-filter" className="text-sm font-semibold text-ink-muted">
               दिन छान्नुहोस्:
             </label>
@@ -614,6 +632,15 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
               onChange={(e) => setSelectedDate(e.target.value)}
               className="min-h-[44px] rounded-xl border border-line bg-surface-elevated px-3.5 py-2 text-sm sm:text-base font-semibold text-ink focus:border-primary focus:outline-none"
             />
+            {isSelectedDateManual && (
+              <button
+                type="button"
+                onClick={resetSelectedDateToToday}
+                className="min-h-[44px] rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-xs sm:text-sm font-bold text-primary hover:bg-primary/15 transition"
+              >
+                आज
+              </button>
+            )}
           </div>
         </div>
 
@@ -630,7 +657,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
           <div className="rounded-xl border border-line bg-surface-elevated p-5">
             <h4 className="text-base font-bold text-ink mb-3 flex items-center gap-2">
               <Gauge className="h-5 w-5 text-accent" />
-              {formatNepaliDate(selectedDate)} का मिटर रिडिङ — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayReadings.length)})
+              {formatDualNepaliDate(selectedDate)} का मिटर रिडिङ — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayReadings.length)})
             </h4>
             {dayReadings.length === 0 ? (
               <p className="text-sm text-ink-muted py-5 text-center">यो दिनमा सक्रिय महिनाको कुनै मिटर रिडिङ दर्ता छैन।</p>
@@ -664,7 +691,7 @@ export const WaterDashboardView: React.FC<WaterDashboardViewProps> = ({ onNaviga
           <div className="rounded-xl border border-line bg-surface-elevated p-5">
             <h4 className="text-base font-bold text-ink mb-3 flex items-center gap-2">
               <ReceiptText className="h-5 w-5 text-positive" />
-              {formatNepaliDate(selectedDate)} का बिल भुक्तानी — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayPaidBills.length)})
+              {formatDualNepaliDate(selectedDate)} का बिल भुक्तानी — {formatBillingMonthLabel(activeMonth)} ({toNepaliDigits(dayPaidBills.length)})
             </h4>
             {dayPaidBills.length === 0 ? (
               <p className="text-sm text-ink-muted py-5 text-center">यो दिनमा सक्रिय महिनाको कुनै बिल भुक्तानी भएको छैन।</p>

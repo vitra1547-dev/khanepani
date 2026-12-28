@@ -1,14 +1,14 @@
 import React, { useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import type { BillRecord, PaymentMethod } from '../types/water';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
   computeEffectiveBillTotals,
   findSettlingParentBill,
   formatBillingMonthLabel,
-  formatNepaliDate,
+  formatDualNepaliDate,
   formatRupees,
   formatWardLabel,
-  getTodayIsoDate,
 } from '../utils/waterBilling';
 import { useWater } from './WaterContext';
 
@@ -25,14 +25,14 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
     bills,
     adjustments,
     consumers,
+    todayIsoDate,
     isGmailConnected,
-    gmailConnectedEmail,
     gmailRememberedEmail,
     connectGmail,
     payBill,
     notify,
   } = useWater();
-  const [paymentDate, setPaymentDate] = useState<string>(getTodayIsoDate());
+  const { date: paymentDate, setDate: setPaymentDate } = useAutoNepalDate(todayIsoDate);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('नगद');
   const [confirmStep, setConfirmStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -170,9 +170,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
                 <AlertCircle className="h-5 w-5 text-caution shrink-0" />
                 कृपया भुक्तानी पक्का गर्नुअघि तलको विवरण अन्तिम पटक जाँच गर्नुहोस्।
               </p>
-              <p className="mt-1.5 text-xs sm:text-sm text-ink-muted">
-                {`एकपटक दर्ता भएपछि Single Payment Lock लाग्नेछ र ${gmailConnectedEmail} बाट रसिद PDF स्वतः इमेल हुनेछ।`}
-              </p>
             </div>
           )}
 
@@ -202,7 +199,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({ bill, onClose, onPai
                 <>
                   <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
                     <span className="text-ink-muted font-medium">भुक्तानी मिति:</span>
-                    <span className="font-bold text-ink">{formatNepaliDate(paymentDate)}</span>
+                    <span className="font-bold text-ink">{formatDualNepaliDate(paymentDate)}</span>
                   </div>
                   <div className="rounded-xl border border-line bg-surface px-4 py-3 flex items-center justify-between gap-3">
                     <span className="text-ink-muted font-medium">भुक्तानी माध्यम:</span>

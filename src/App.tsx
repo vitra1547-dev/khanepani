@@ -116,6 +116,17 @@ const AppShell: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     const handleGlobalNumberWheel = (ev: WheelEvent) => {
       const active = document.activeElement;
       if (active instanceof HTMLInputElement && active.type === 'number') {
@@ -212,19 +223,22 @@ const AppShell: React.FC = () => {
   return (
     <>
       <div className={`min-h-screen flex bg-canvas text-ink overflow-x-hidden ${receiptBill ? 'print:hidden' : ''}`}>
-      {/* Mobile Sidebar Overlay (hidden in Full-Screen Focus Mode) */}
+      {/* Drawer Backdrop Overlay (all screen sizes; hidden in Full-Screen Focus Mode) */}
       {!isFocusMode && sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px]"
           onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
-      {/* Sidebar Navigation (hidden in Full-Screen Focus Mode) */}
+      {/* Collapsible Top-Menu Drawer Navigation (opened from top-left 3-bar icon on all viewports) */}
       {!isFocusMode && (
         <aside
-          className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-line bg-sidebar flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          aria-label="मुख्य मेनु"
+          aria-hidden={!sidebarOpen}
+          className={`fixed inset-y-0 left-0 z-40 w-72 sm:w-80 border-r border-line bg-sidebar shadow-2xl flex flex-col transition-transform duration-200 ${
+            sidebarOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
           }`}
         >
           <div className="p-4 border-b border-line flex items-start justify-between gap-2">
@@ -242,7 +256,8 @@ const AppShell: React.FC = () => {
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="lg:hidden rounded-lg p-1.5 text-ink-muted"
+              aria-label="मेनु बन्द गर्नुहोस्"
+              className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg p-1.5 text-ink-muted hover:bg-secondary hover:text-ink transition"
             >
               <X className="h-5 w-5" />
             </button>
@@ -341,8 +356,9 @@ const AppShell: React.FC = () => {
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={() => setSidebarOpen(true)}
-                className="lg:hidden min-h-[42px] min-w-[42px] inline-flex items-center justify-center rounded-lg border border-line p-2 text-ink"
+                onClick={() => setSidebarOpen((prev) => !prev)}
+                aria-expanded={sidebarOpen}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border border-line bg-surface p-2 text-ink hover:bg-secondary transition cursor-pointer shrink-0"
                 aria-label="मेनु खोल्नुहोस्"
               >
                 <Menu className="h-5 w-5" />

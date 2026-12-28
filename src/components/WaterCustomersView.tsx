@@ -8,9 +8,9 @@ import {
   formatConsumerEmailString,
   parseConsumerEmailList,
 } from '../utils/gmailMime';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
   formatWardLabel,
-  getTodayIsoDate,
   parseBulkConsumerRows,
   toNepaliDigits,
 } from '../utils/waterBilling';
@@ -19,6 +19,7 @@ import { useWater } from './WaterContext';
 export const WaterCustomersView: React.FC = () => {
   const {
     consumers,
+    todayIsoDate,
     isStaff,
     isAdmin,
     addConsumer,
@@ -41,7 +42,11 @@ export const WaterCustomersView: React.FC = () => {
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [emailInput, setEmailInput] = useState(DEFAULT_TESTING_EMAILS_STRING);
-  const [connectionDate, setConnectionDate] = useState(getTodayIsoDate());
+  const {
+    date: connectionDate,
+    setDate: setConnectionDate,
+    resetToToday: resetConnectionDateToToday,
+  } = useAutoNepalDate(todayIsoDate);
   const [initialReading, setInitialReading] = useState('0');
   const [saving, setSaving] = useState(false);
   const [assigningEmails, setAssigningEmails] = useState(false);
@@ -49,7 +54,7 @@ export const WaterCustomersView: React.FC = () => {
   // Bulk import modal state
   const [importOpen, setImportOpen] = useState(false);
   const [importTab, setImportTab] = useState<'pdf' | 'csv'>('pdf');
-  const [importDate, setImportDate] = useState(getTodayIsoDate());
+  const { date: importDate, setDate: setImportDate } = useAutoNepalDate(todayIsoDate);
   const [importSearch, setImportSearch] = useState('');
   const [csvText, setCsvText] = useState('');
   const [importing, setImporting] = useState(false);
@@ -128,7 +133,7 @@ export const WaterCustomersView: React.FC = () => {
     setAddress('अर्जुनधारा-१०');
     setPhone('');
     setEmailInput(DEFAULT_TESTING_EMAILS_STRING);
-    setConnectionDate(getTodayIsoDate());
+    resetConnectionDateToToday();
     setInitialReading('0');
     setModalOpen(true);
   };

@@ -35,8 +35,8 @@ import type {
   Ward,
 } from '../types/water';
 import { downloadBillOrReceiptPdf } from '../utils/billPdfExport';
+import { useAutoNepalDate } from '../utils/useAutoDate';
 import {
-  BS_MONTH_OPTIONS,
   WATER_ORG_ADDRESS,
   WATER_ORG_NAME,
   buildBillPdfData,
@@ -46,12 +46,12 @@ import {
   computeTenderChangeBreakdown,
   findSettlingParentBill,
   formatBillingMonthLabel,
+  formatDualNepaliDate,
   formatNepaliDate,
   formatRupees,
   formatUnits,
   formatWardLabel,
   getConsumerPayableBills,
-  getTodayIsoDate,
   searchConsumersForReading,
   toNepaliDigits,
 } from '../utils/waterBilling';
@@ -115,6 +115,8 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
     bills,
     adjustments,
     settings,
+    todayIsoDate,
+    bsMonthOptions,
     activeMonth,
     setActiveMonth,
     isStaff,
@@ -138,7 +140,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
   const [selectedPayBillId, setSelectedPayBillId] = useState<string>('');
   const [tenderedInput, setTenderedInput] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('नगद');
-  const [paymentDate, setPaymentDate] = useState<string>(getTodayIsoDate());
+  const { date: paymentDate, setDate: setPaymentDate } = useAutoNepalDate(todayIsoDate);
   const [confirmWorkspacePayOpen, setConfirmWorkspacePayOpen] = useState<boolean>(false);
   const [workspacePayBusy, setWorkspacePayBusy] = useState<boolean>(false);
   const [lastPaidReceiptBill, setLastPaidReceiptBill] = useState<BillRecord | null>(null);
@@ -147,7 +149,12 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
   const [showSummaryAndTable, setShowSummaryAndTable] = useState<boolean>(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'बाँकी' | 'बुझाइएको' | 'रद्द'>('all');
   const [search, setSearch] = useState('');
-  const [selectedDate, setSelectedDate] = useState<string>(getTodayIsoDate());
+  const {
+    date: selectedDate,
+    isManual: isSelectedDateManual,
+    setDate: setSelectedDate,
+    resetToToday: resetSelectedDateToToday,
+  } = useAutoNepalDate(todayIsoDate);
   const [payingBill, setPayingBill] = useState<BillRecord | null>(null);
   const [confirmQuickPayBill, setConfirmQuickPayBill] = useState<BillRecord | null>(null);
   const [quickPayBusyId, setQuickPayBusyId] = useState<string | null>(null);
@@ -542,7 +549,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
       return;
     }
 
-    const today = getTodayIsoDate();
+    const today = todayIsoDate;
     const nowIso = new Date().toISOString();
     setQuickPayBusyId(bill.billId);
     try {
@@ -659,7 +666,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                   onChange={(e) => setActiveMonth(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 text-sm font-bold text-ink focus:border-primary focus:outline-none"
                 >
-                  {BS_MONTH_OPTIONS.map((m) => (
+                  {bsMonthOptions.map((m) => (
                     <option key={m.code} value={m.code}>
                       {m.label}
                     </option>
@@ -1206,7 +1213,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                     </div>
                     <div className="flex justify-between gap-2 text-xs sm:text-sm">
                       <dt className="text-ink-muted">भुक्तानी मिति:</dt>
-                      <dd className="font-semibold text-ink">{formatNepaliDate(paymentDate)}</dd>
+                      <dd className="font-semibold text-ink">{formatDualNepaliDate(paymentDate)}</dd>
                     </div>
                   </dl>
                 </div>
@@ -1256,7 +1263,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                   लक भइसकेका बिल सिधै सम्पादन हुँदैनन्; संशोधनका लागि Credit Note / Debit Adjustment / Reversal प्रयोग गर्नुहोस्।
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <label htmlFor="bills-daily-date" className="text-sm font-medium text-ink-muted">दैनिक मिति:</label>
                 <input
                   id="bills-daily-date"
@@ -1265,6 +1272,15 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                   onChange={(e) => setSelectedDate(e.target.value)}
                   className="min-h-[44px] rounded-xl border border-line bg-surface-elevated px-3.5 py-2 text-sm text-ink"
                 />
+                {isSelectedDateManual && (
+                  <button
+                    type="button"
+                    onClick={resetSelectedDateToToday}
+                    className="min-h-[44px] rounded-xl border border-primary/40 bg-primary/10 px-3 py-2 text-xs sm:text-sm font-bold text-primary hover:bg-primary/15 transition"
+                  >
+                    आज
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1371,7 +1387,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                 onChange={(e) => setActiveMonth(e.target.value)}
                 className="min-h-[46px] rounded-xl border border-line bg-surface-elevated px-3.5 py-2 text-sm sm:text-base font-semibold text-ink"
               >
-                {BS_MONTH_OPTIONS.map((m) => (
+                {bsMonthOptions.map((m) => (
                   <option key={m.code} value={m.code}>{m.label}</option>
                 ))}
               </select>
@@ -1711,7 +1727,6 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
           fullScreen
           title="बिल भुक्तानी कन्फर्मेसन"
           instruction="भुक्तानी पक्का गर्नुअघि कृपया उपभोक्ता, बिल नं., माध्यम र रकम यकिन गर्नुहोस्।"
-          warningNote={`भुक्तानी पक्का भएपछि Single Payment Lock लाग्नेछ र ${gmailConnectedEmail} बाट रसिद PDF स्वतः इमेल हुनेछ।`}
           rows={[
             { label: 'उपभोक्ता', value: selectedPayBill.consumerName },
             { label: 'बिल नं.', value: selectedPayBill.billId, emphasis: 'mono' },
@@ -1723,7 +1738,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
               label: 'वडा / महिना',
               value: `${formatWardLabel(selectedPayBill.ward)} · ${formatBillingMonthLabel(selectedPayBill.billingMonth)}`,
             },
-            { label: 'भुक्तानी मिति / माध्यम', value: `${formatNepaliDate(paymentDate)} · ${paymentMethod}` },
+            { label: 'भुक्तानी मिति / माध्यम', value: `${formatDualNepaliDate(paymentDate)} · ${paymentMethod}` },
             { label: 'चालु शुल्क / बक्यौता', value: `${formatRupees(selectedBillEff.estimatedAmount)} + ${formatRupees(selectedBillEff.arrears)}` },
             { label: 'तिरेको रकम', value: formatRupees(tenderBreakdown.tenderedAmount) },
             ...(tenderBreakdown.changeReturnAmount > 0
@@ -1756,10 +1771,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
             open
             fullScreen
             title="नगद भुक्तानी कन्फर्मेसन"
-            instruction="यो बिल एकै क्लिकमा भुक्तानी दर्ता हुँदैन। कृपया उपभोक्ता, बिल नम्बर र रकम यकिन गरी कन्फर्म गर्नुहोस्।"
-            warningNote={
-              `भुक्तानी पक्का भएपछि Single Payment Lock लाग्नेछ र ${gmailConnectedEmail} बाट रसिद PDF स्वतः इमेल हुनेछ।`
-            }
+            instruction="कृपया उपभोक्ता, बिल नम्बर र रकम यकिन गरी कन्फर्म गर्नुहोस्।"
             rows={[
               { label: 'उपभोक्ता', value: confirmQuickPayBill.consumerName },
               { label: 'बिल नं.', value: confirmQuickPayBill.billId, emphasis: 'mono' },
@@ -1768,7 +1780,7 @@ export const WaterBillsView: React.FC<WaterBillsViewProps> = ({ onOpenReceipt })
                 label: 'वडा / महिना',
                 value: `${formatWardLabel(confirmQuickPayBill.ward)} · ${formatBillingMonthLabel(confirmQuickPayBill.billingMonth)}`,
               },
-              { label: 'भुक्तानी मिति / माध्यम', value: `${formatNepaliDate(getTodayIsoDate())} · नगद` },
+              { label: 'भुक्तानी मिति / माध्यम', value: `${formatDualNepaliDate(todayIsoDate)} · नगद` },
               { label: 'चालु शुल्क', value: formatRupees(eff.estimatedAmount) },
               {
                 label: 'अघिल्लो बक्यौता',

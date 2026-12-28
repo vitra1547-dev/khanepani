@@ -20,10 +20,20 @@ import type {
   Ward,
 } from '../types/water';
 import { DEFAULT_TESTING_EMAILS_STRING, formatConsumerEmailString } from './gmailMime';
+import {
+  adIsoToBsDate,
+  buildFiscalBsMonthOptions,
+  extractNepalAdCalendarDate,
+  formatBsMonthCodeLabel,
+  getCurrentNepalBsMonthCode,
+  getFiscalYearLabelForBsMonth,
+  getNepalTodayIsoDate,
+  type BsMonthOption,
+} from './nepalTime';
 
 export const WATER_ORG_NAME = 'चुथाई सालबारी खानेपानी तथा सरसफाई उपभोक्ता समिति';
 export const WATER_ORG_ADDRESS = 'अर्जुनधारा न.पा-१० र ११, (झापा)';
-export const DEFAULT_FISCAL_YEAR = '२०८३/८४ (साउन–असार)';
+export const DEFAULT_FISCAL_YEAR = getFiscalYearLabelForBsMonth(getCurrentNepalBsMonthCode());
 
 export const ALLOWED_WARDS: readonly Ward[] = ['10', '11'];
 export const WATER_RATE_PER_UNIT = 25;
@@ -1214,33 +1224,50 @@ export function formatWardLabel(ward: Ward): string {
   return ward === '11' ? 'वडा नं. ११' : 'वडा नं. १०';
 }
 
-export const BS_MONTH_OPTIONS: { code: string; label: string; shortLabel: string }[] = [
-  { code: '2083-04', label: 'साउन २०८३', shortLabel: 'साउन' },
-  { code: '2083-05', label: 'भदौ २०८३', shortLabel: 'भदौ' },
-  { code: '2083-06', label: 'असोज २०८३', shortLabel: 'असोज' },
-  { code: '2083-07', label: 'कार्तिक २०८३', shortLabel: 'कार्तिक' },
-  { code: '2083-08', label: 'मंसिर २०८३', shortLabel: 'मंसिर' },
-  { code: '2083-09', label: 'पुस २०८३', shortLabel: 'पुस' },
-  { code: '2083-10', label: 'माघ २०८३', shortLabel: 'माघ' },
-  { code: '2083-11', label: 'फागुन २०८३', shortLabel: 'फागुन' },
-  { code: '2083-12', label: 'चैत २०८३', shortLabel: 'चैत' },
-  { code: '2083-01', label: 'बैशाख २०८३', shortLabel: 'बैशाख' },
-  { code: '2083-02', label: 'जेठ २०८३', shortLabel: 'जेठ' },
-  { code: '2083-03', label: 'असार २०८३', shortLabel: 'असार' },
-];
+export const BS_MONTH_OPTIONS: BsMonthOption[] = buildFiscalBsMonthOptions(
+  getCurrentNepalBsMonthCode(),
+);
 
 export function formatBillingMonthLabel(code: string): string {
-  const found = BS_MONTH_OPTIONS.find((m) => m.code === code);
-  if (found) return found.label;
+  const dynamic = formatBsMonthCodeLabel(code);
+  if (dynamic) return dynamic.label;
   return toNepaliDigits(code);
 }
 
 export function formatNepaliDate(isoDate?: string | null): string {
   if (!isoDate) return '—';
-  const months = ['जनवरी', 'फेब्रुअरी', 'मार्च', 'अप्रिल', 'मे', 'जुन', 'जुलाई', 'अगस्ट', 'सेप्टेम्बर', 'अक्टोबर', 'नोभेम्बर', 'डिसेम्बर'];
-  const d = new Date(isoDate);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return `${toNepaliDigits(d.getDate())} ${months[d.getMonth()]} ${toNepaliDigits(d.getFullYear())}`;
+  const months = [
+    'जनवरी',
+    'फेब्रुअरी',
+    'मार्च',
+    'अप्रिल',
+    'मे',
+    'जुन',
+    'जुलाई',
+    'अगस्ट',
+    'सेप्टेम्बर',
+    'अक्टोबर',
+    'नोभेम्बर',
+    'डिसेम्बर',
+  ];
+  const cal = extractNepalAdCalendarDate(isoDate);
+  if (!cal) return isoDate;
+  return `${toNepaliDigits(cal.day)} ${months[cal.month - 1]} ${toNepaliDigits(cal.year)}`;
+}
+
+export function formatBsDateNepali(isoDate?: string | null): string {
+  if (!isoDate) return '—';
+  const bs = adIsoToBsDate(isoDate);
+  if (bs) return bs.labelNepali;
+  return formatNepaliDate(isoDate);
+}
+
+export function formatDualNepaliDate(isoDate?: string | null): string {
+  if (!isoDate) return '—';
+  const bs = adIsoToBsDate(isoDate);
+  const adLabel = formatNepaliDate(isoDate);
+  if (bs) return `${bs.labelNepali} (${adLabel})`;
+  return adLabel;
 }
 
 export function csvEscape(value: string | number | null | undefined): string {
@@ -1252,7 +1279,7 @@ export function csvEscape(value: string | number | null | undefined): string {
 }
 
 export function getTodayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return getNepalTodayIsoDate();
 }
 
 export interface TenderChangeBreakdown {

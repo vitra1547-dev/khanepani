@@ -9,6 +9,7 @@ import type {
 import {
   WATER_ORG_ADDRESS,
   WATER_ORG_NAME,
+  getTodayIsoDate,
   validateBackupPayload,
 } from './waterBilling';
 
@@ -87,10 +88,10 @@ export function isValidBackupDocId(id: unknown): id is string {
 /**
  * Generates a deterministic offline backup filename like `chuthai-salbari-backup-2026-12-27.json`.
  */
-export function buildBackupFilename(dateIso = new Date().toISOString()): string {
-  const datePart = /^\d{4}-\d{2}-\d{2}/.test(dateIso)
+export function buildBackupFilename(dateIso = getTodayIsoDate()): string {
+  const datePart = dateIso && /^\d{4}-\d{2}-\d{2}/.test(dateIso)
     ? dateIso.slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
+    : getTodayIsoDate();
   return `chuthai-salbari-backup-${datePart}.json`;
 }
 
